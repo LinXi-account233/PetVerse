@@ -1,24 +1,33 @@
-# PetVerse 服务镜像
-# 只打包服务端与前端静态资源；Three.js / Cannon.js 已在 vendor/ 里，不需要联网
-FROM python:3.12-slim
+# PetVerse 多阶段生产镜像（Node.js 24 + TypeScript）
+FROM node:24-slim AS builder
 
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 
-# 先装依赖，利用镜像层缓存
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY tsconfig*.json vite.config.ts index.html ./
+COPY src ./src
+COPY db ./db
+COPY schema ./schema
+RUN npm run build
 
-# 再拷代码
-COPY . .
+FROM node:24-slim AS runtime
 
-ENV HOST=0.0.0.0 \
-    PORT=8080 \
-    PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/db ./db
+COPY --from=builder /app/schema ./schema
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=8080
 
 EXPOSE 8080
 
-# 健康检查：容器编排与云平台都靠它判断实例是否可用
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).status==200 else 1)"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["python", "server/app.py"]
+CMD ["npm", "start"]

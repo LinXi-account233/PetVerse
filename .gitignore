@@ -1,22 +1,22 @@
 # ---- 密钥与本地配置：绝对不能进仓库 ----
-server/config.json
 .env
+.env.*
+!.env.example
 *.key
 *.pem
 
-# 本地数据库与缓存
+# ---- Node / TypeScript 依赖与构建产物 ----
+node_modules/
+dist/
+coverage/
+
+# ---- 本地数据库与日志 ----
 *.db
 *.sqlite
 *.sqlite3
+*.log
 
-# 运行产物
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-dist/*.log
-
-# 编辑器
+# ---- 编辑器与系统文件 ----
 .vscode/
 .idea/
 .DS_Store

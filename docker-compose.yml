@@ -1,14 +1,12 @@
-# PetVerse 本地/云上一键部署
+# PetVerse 容器编排（默认以云端依赖形态联调：Node App + Redis + MySQL）
 #
 # 用法：
-#   cp .env.example .env      # 填好 MaaS Key（存储连接串可留空用本地兜底服务）
-#   docker compose up -d
+#   cp .env.example .env      # 填入 MAAS_API_KEY
+#   docker compose up -d --build
 #
 # 说明：
-#   - 本地开发默认拉起 redis + mysql 两个兜底服务，一条命令即可用。
-#   - 云上使用托管 Redis(DCS) / RDS 时，在 .env 里把 REDIS_URL / MYSQL_URL
-#     指向内网地址，并删除下面 redis / mysql 两个服务即可。
-#   - 不配任何存储时，服务会自动降级：Redis→内存，MySQL→SQLite。
+#   - 容器编排默认注入 STORAGE_MODE=cloud，指向下方的 redis / mysql 服务；
+#   - 接入华为云托管 DCS / RDS 时，只需在 .env 设置 REDIS_URL / MYSQL_URL 并移除下方对应服务。
 services:
   app:
     build: .
@@ -19,7 +17,8 @@ services:
     env_file:
       - .env
     environment:
-      # .env 里留空时，指向下面的本地服务
+      STORAGE_MODE: ${STORAGE_MODE:-cloud}
+      PORT: 8080
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       MYSQL_URL: ${MYSQL_URL:-mysql://petverse:petverse@mysql:3306/petverse}
     depends_on:
@@ -32,7 +31,6 @@ services:
     image: redis:7-alpine
     container_name: petverse-redis
     restart: unless-stopped
-    # 运行时状态可丢，不做持久化
     command: ["redis-server", "--appendonly", "no", "--save", ""]
 
   mysql:

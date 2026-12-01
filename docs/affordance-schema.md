@@ -215,10 +215,9 @@ AI **只能组合**这些动词，不能发明新动词。新增动词 = 人写�
 
 ---
 
-## 5. 词表需要补的维度
+## 5. 词表维度扩展（已合并至 `src/shared/tags.ts`）
 
-现在 `tags.js` 只有 material / surface / temp / life / body / trait / state 七个维度。
-静物交互需要补这些（这就是"加花朵"能被玩的前提）：
+除了基础的 material / surface / temp / life / body / trait / state 七个维度，静物交互还依赖以下维度（前后端由 `src/shared/tags.ts` 统一维护）：
 
 | 维度 | 标签 | 用于 |
 |---|---|---|
