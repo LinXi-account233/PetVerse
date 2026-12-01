@@ -202,6 +202,21 @@
 
     // ---------- 2. 静物（可被宠物玩的东西）----------
     // 用真实物理体：宠物走过去撞它，它真的会被推动
+
+    // 静物的 pos.y 是"中心高度"，但数据（尤其 AI 生成的）经常直接给地面高度，
+    // 结果半个物体陷进地里、或与地面共面闪烁。这里按落点最高地形顶面把静物"扶正"。
+    function terrainTopAt(x, z) {
+      let top = -Infinity;
+      terrain.forEach((t) => {
+        const p = t.mesh.position;
+        const s = t.size;
+        if (Math.abs(x - p.x) <= s[0] / 2 && Math.abs(z - p.z) <= s[2] / 2) {
+          top = Math.max(top, p.y + s[1] / 2);
+        }
+      });
+      return top;
+    }
+
     (data.props || []).forEach((def) => {
       const e = makeEntity(def, 'prop');
       const size = def.size || [0.6, 0.6, 0.6];
@@ -216,8 +231,16 @@
         metalness: e.tags.has('metal') ? 0.6 : 0.05
       });
       if (e.tags.has('plant')) mat.roughness = 0.7;
+
+      // 中心高度至少放到"地面顶面 + 自身半高 + 一点缝隙"，避免陷入/共面闪烁
+      const halfH = isRound ? size[0] / 2 : size[1] / 2;
+      const groundTop = terrainTopAt(def.pos[0], def.pos[2]);
+      const hasGround = isFinite(groundTop);
+      const minY = hasGround ? groundTop + halfH + 0.02 : -Infinity;
+      const centerY = (hasGround && def.pos[1] < minY) ? minY : def.pos[1];
+
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(def.pos[0], def.pos[1], def.pos[2]);
+      mesh.position.set(def.pos[0], centerY, def.pos[2]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.entityId = e.id;
@@ -235,7 +258,7 @@
       body.addShape(isRound
         ? new CANNON.Sphere(size[0] / 2)
         : new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
-      body.position.set(def.pos[0], def.pos[1], def.pos[2]);
+      body.position.set(def.pos[0], centerY, def.pos[2]);
       body.userData = { entityId: e.id, kind: 'prop' };
       physWorld.addBody(body);
 
@@ -296,6 +319,126 @@
     };
   }
 
+  /* -------------------------------------------------------------------------
+   * 运行期增量装配：用户按描述新增物体时，不重建整个世界，只把新实体加进来。
+   * 逻辑与 loadWorldFromJSON 保持一致（同样的材质 / 物理 / 静物扶正），
+   * 所以"生成的物体"和"后加的物体"行为完全一致。
+   * ---------------------------------------------------------------------- */
+  function addEntities(scene, physWorld, world, defs) {
+    if (!world || !Array.isArray(defs) || !defs.length) return 0;
+    const group = world.group;
+    let added = 0;
+
+    // 当前世界某坐标上方最高的地形顶面（用于把静物扶正到地面上）
+    function topAt(x, z) {
+      let top = -Infinity;
+      world.terrain.forEach((t) => {
+        const p = t.mesh.position;
+        const s = t.size;
+        if (Math.abs(x - p.x) <= s[0] / 2 && Math.abs(z - p.z) <= s[2] / 2) {
+          top = Math.max(top, p.y + s[1] / 2);
+        }
+      });
+      return top;
+    }
+
+    defs.forEach((raw) => {
+      if (!raw || !Array.isArray(raw.tags) || !raw.tags.length) return;
+      const kind = raw.kind === 'terrain' ? 'terrain' : 'prop';
+
+      // id 去重，避免与现有实体冲突
+      let id = String(raw.id || (kind + '_new'));
+      const used = new Set(world.entities.map((e) => e.id));
+      while (used.has(id)) id += '_2';
+      const def = Object.assign({}, raw, { id: id });
+
+      const e = makeEntity(def, kind);
+      const size = def.size || (kind === 'terrain' ? [4, 0.4, 4] : [0.6, 0.6, 0.6]);
+      let geo, mat, mesh, body, centerY;
+      let isRound = false;
+
+      if (kind === 'terrain') {
+        geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(e.color).convertSRGBToLinear(),
+          roughness: 0.86,
+          metalness: e.tags.has('metal') ? 0.45 : 0.05,
+          flatShading: false
+        });
+        if (e.tags.has('liquid')) {
+          mat.transparent = true;
+          mat.opacity = 0.82;
+          mat.roughness = 0.25;
+          mat.emissive = new THREE.Color(e.color).convertSRGBToLinear()
+            .multiplyScalar(e.tags.has('hot') ? 0.55 : 0.18);
+        }
+        centerY = def.pos[1];
+      } else {
+        isRound = e.tags.has('round') || e.tags.has('rollable');
+        geo = isRound
+          ? new THREE.SphereGeometry(size[0] / 2, 20, 14)
+          : new THREE.BoxGeometry(size[0], size[1], size[2]);
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(e.color).convertSRGBToLinear(),
+          roughness: e.tags.has('metal') ? 0.45 : 0.85,
+          metalness: e.tags.has('metal') ? 0.6 : 0.05
+        });
+        if (e.tags.has('plant')) mat.roughness = 0.7;
+        const halfH = isRound ? size[0] / 2 : size[1] / 2;
+        const gt = topAt(def.pos[0], def.pos[2]);
+        const hasGround = isFinite(gt);
+        const minY = hasGround ? gt + halfH + 0.02 : -Infinity;
+        centerY = (hasGround && def.pos[1] < minY) ? minY : def.pos[1];
+      }
+
+      mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(def.pos[0], centerY, def.pos[2]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.entityId = e.id;
+      mesh.userData.tags = e.tags.list();
+      group.add(mesh);
+
+      if (kind === 'terrain') {
+        body = new CANNON.Body({ mass: 0, material: matFor('terrain', 'terrain') });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
+        body.userData = { entityId: e.id };
+      } else {
+        const mass = def.mass !== undefined ? def.mass : Math.max(0.2, size[0] * size[1] * size[2] * 3);
+        body = new CANNON.Body({
+          mass: mass,
+          material: matFor('prop', 'prop'),
+          linearDamping: 0.45,
+          angularDamping: 0.5
+        });
+        body.addShape(isRound
+          ? new CANNON.Sphere(size[0] / 2)
+          : new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
+        body.userData = { entityId: e.id, kind: 'prop' };
+      }
+      body.position.set(def.pos[0], centerY, def.pos[2]);
+      physWorld.addBody(body);
+
+      e.mesh = mesh;
+      e.body = body;
+      e.size = size;
+      e.board.entity = e;
+      e.board.onChange = () => applyEntityVisual(e);
+
+      world.entities.push(e);
+      if (kind === 'terrain') world.terrain.push(e); else world.props.push(e);
+
+      // 同步原始数据：JSON 抽屉、存档、后续"设计玩法"都要能看到新物体
+      if (world.raw) {
+        const bucket = kind === 'terrain' ? 'terrain' : 'props';
+        if (!Array.isArray(world.raw[bucket])) world.raw[bucket] = [];
+        world.raw[bucket].push(def);
+      }
+      added++;
+    });
+    return added;
+  }
+
   /**
    * 状态变化后刷新实体外观。
    * 只读 visual.tint —— 不认识任何状态名。
@@ -334,6 +477,7 @@
   global.PV.world = {
     SAMPLES: SAMPLES,
     loadWorldFromJSON: loadWorldFromJSON,
+    addEntities: addEntities,
     disposeWorld: disposeWorld,
     applyEntityVisual: applyEntityVisual,
     makeEntity: makeEntity,

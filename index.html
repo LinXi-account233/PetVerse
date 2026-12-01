@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>幻宠界 PetVerse · 标签驱动的涌现世界</title>
+<!-- 内联图标：省一次请求，也避免服务端日志里刷 favicon 404 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d6d'/%3E%3Ccircle cx='12' cy='14' r='2.4' fill='%23fff'/%3E%3Ccircle cx='21' cy='14' r='2.4' fill='%23fff'/%3E%3Cpath d='M10 21c3 3 9 3 12 0' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <!--
   幻宠界 PetVerse —— 华为 ICT 大赛 2026-2027 创新赛 · 赛题 1
   ---------------------------------------------------------------
@@ -52,13 +54,26 @@
     padding: 12px 14px;
   }
 
-  /* ---------- 左上：品牌与世界切换 ---------- */
-  #brand { top: 18px; left: 18px; width: 292px; }
-  #brand h1 {
+  /* ---------- 左侧：功能侧边栏（可折叠） ---------- */
+  #sidebar {
+    top: 0; left: 0; bottom: 0; width: 268px;
+    border-radius: 0 14px 14px 0;
+    padding: 54px 14px 14px;
+    overflow-y: auto;
+    transition: transform .25s ease;
+  }
+  #sidebar.collapsed { transform: translateX(-100%); }
+  #sidebar h1 {
     margin: 0 0 2px; font-size: 17px; letter-spacing: .5px; font-weight: 700;
   }
-  #brand h1 span { color: var(--accent); }
-  #brand .sub { font-size: 11px; color: var(--ink-dim); line-height: 1.5; margin-bottom: 10px; }
+  #sidebar h1 span { color: var(--accent); }
+  #sidebar .sub { font-size: 11px; color: var(--ink-dim); line-height: 1.5; margin-bottom: 10px; }
+  #sidebar-toggle {
+    position: fixed; z-index: 30; top: 14px; left: 14px;
+    width: 34px; height: 34px; padding: 0; font-size: 15px; line-height: 1;
+    background: rgba(255,255,255,.9);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
   .row { display: flex; gap: 6px; align-items: center; }
 
   /* ---------- AI 造物区 ---------- */
@@ -74,6 +89,12 @@
     outline: none; transition: .15s;
   }
   #ai-prompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,125,109,.10); }
+  #obj-prompt {
+    width: 100%; height: 30px; box-sizing: border-box; font-family: inherit; font-size: 11px;
+    padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fbfdfd; color: var(--ink); outline: none; transition: .15s;
+  }
+  #obj-prompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,125,109,.10); }
   .ai-status {
     font-size: 10px; color: var(--ink-dim); line-height: 1.5; margin-top: 6px;
     min-height: 15px;
@@ -121,8 +142,11 @@
   .chip.state { background: rgba(194,84,58,.10); color: var(--warn); border-color: rgba(194,84,58,.20); }
   .chip.tag  { background: rgba(34,40,47,.05); color: var(--ink-dim); border-color: var(--line); }
 
-  /* ---------- 左下：推理链 ---------- */
-  #explain { left: 18px; bottom: 18px; width: 420px; max-height: 44vh; display: flex; flex-direction: column; }
+  /* ---------- 侧边栏底部：规则推理链 ---------- */
+  #explain {
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+    display: flex; flex-direction: column; max-height: 34vh;
+  }
   #explain h2 {
     margin: 0 0 8px; font-size: 11px; letter-spacing: 1.2px; color: var(--ink-dim);
     font-weight: 600; text-transform: uppercase;
@@ -174,6 +198,33 @@
     font-size: 11px; color: rgba(34,40,47,.55); background: rgba(255,255,255,.6);
     padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.8);
   }
+  /* ---------- 右侧：物体属性检查器（点击弹出，固定位置） ---------- */
+  #inspect-panel {
+    position: fixed; z-index: 12; right: 18px; top: 50%; transform: translateY(-50%);
+    width: 264px; max-height: 72vh; display: none; flex-direction: column;
+  }
+  #inspect-panel.open { display: flex; }
+  #inspect-panel .inspect-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px;
+  }
+  #inspect-panel .inspect-head strong { font-size: 12px; }
+  #inspect-panel .inspect-head button { font-size: 11px; padding: 3px 8px; }
+  #inspect-body { overflow-y: auto; font-size: 11px; line-height: 1.6; color: var(--ink); }
+  #inspect-body .ht-name { font-size: 12.5px; font-weight: 700; margin-bottom: 1px; }
+  #inspect-body .ht-kind { font-size: 9.5px; color: var(--ink-dim); }
+  #inspect-body .ht-sec { margin-top: 7px; }
+  #inspect-body .ht-sec-title { font-size: 9px; letter-spacing: .8px; color: var(--ink-dim); margin-bottom: 3px; }
+  #inspect-body .ht-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+  #inspect-body .ht-tag {
+    font-size: 9.5px; padding: 1px 6px; border-radius: 999px;
+    background: rgba(47,125,109,.10); color: var(--accent);
+    border: 1px solid rgba(47,125,109,.18);
+  }
+  #inspect-body .ht-tag.state { background: rgba(194,84,58,.10); color: var(--warn); border-color: rgba(194,84,58,.20); }
+  #inspect-body .ht-stats { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 8px; font-size: 10px; color: var(--ink-dim); }
+  #inspect-body .ht-stats b { color: var(--ink); font-weight: 600; }
+
   #status { position: fixed; z-index: 99; left: 8px; top: 8px; font-size: 9px; color: #9aa6b0; pointer-events: none; }
 </style>
 </head>
@@ -182,8 +233,9 @@
 <div id="stage"></div>
 <div id="tilt-shift"></div>
 
-<!-- 左上：品牌 + 世界切换 -->
-<div class="panel" id="brand">
+<!-- 左侧：功能侧边栏（可折叠） -->
+<button id="sidebar-toggle" title="收起/展开侧边栏">×</button>
+<aside class="panel" id="sidebar">
   <h1>幻宠<span>界</span> · PetVerse</h1>
   <div class="sub">大模型造物 · 标签驱动的涌现式物理世界</div>
   <div class="row">
@@ -196,9 +248,9 @@
     <button id="btn-reset" style="flex:1" title="清空所有状态">重置</button>
   </div>
 
-  <!-- AI 造物：自然语言 -> 华为云 MaaS -> 世界 JSON -->
+  <!-- AI 造物：自然语言 -> 推理服务 -> 世界 JSON -->
   <div class="ai-box">
-    <div class="ai-label">自然语言造物 · 华为云 MaaS</div>
+    <div class="ai-label" id="ai-label">自然语言造物 · 推理服务</div>
     <textarea id="ai-prompt" spellcheck="false" placeholder="例如：一只机器狗在结冰的湖边巡逻"></textarea>
     <div class="row" style="margin-top:6px">
       <button class="primary" id="btn-ai" style="flex:1">用一句话生成世界</button>
@@ -206,21 +258,27 @@
     <div class="row" style="margin-top:6px">
       <button id="btn-learn" style="flex:1">让 AI 为当前世界设计新玩法</button>
     </div>
-    <div class="ai-status" id="ai-status">需要本地服务：python server/petverse_server.py</div>
+    <div style="margin-top:8px">
+      <input id="obj-prompt" type="text" spellcheck="false" placeholder="再放一个…（如：一棵结冰的枯树 / 一滩温水）">
+    </div>
+    <div class="row" style="margin-top:4px">
+      <button id="btn-add-object" style="flex:1">按描述添加物体</button>
+    </div>
+    <div class="ai-status" id="ai-status">需要本地服务：python server/app.py</div>
   </div>
-</div>
+
+  <!-- 规则推理链：归并到侧边栏底部，随侧边栏一起收起/展开 -->
+  <div id="explain">
+    <h2>规则推理链 / 为什么会这样</h2>
+    <div id="explain-list"></div>
+  </div>
+</aside>
 
 <!-- 右上：世界说明 -->
 <div class="panel" id="world-meta">
   <div class="title" id="meta-title">加载中…</div>
   <div class="story" id="meta-story"></div>
   <div class="chips" id="meta-chips"></div>
-</div>
-
-<!-- 左下：规则推理链 -->
-<div class="panel" id="explain">
-  <h2>规则推理链 / 为什么会这样</h2>
-  <div id="explain-list"></div>
 </div>
 
 <!-- 右下：宠物状态 -->
@@ -242,7 +300,7 @@
   </div>
 </div>
 
-<div id="hintbar">拖拽旋转视角 · 滚轮缩放 · 双击复位</div>
+<div id="hintbar">拖拽旋转视角 · 点击静物看属性 · 按住宠物拖拽放置 · 滚轮缩放 · 双击复位</div>
 
 <!-- JSON 抽屉 -->
 <div class="panel" id="drawer">
@@ -257,6 +315,13 @@
   </div>
 </div>
 
+<div class="panel" id="inspect-panel">
+  <div class="inspect-head">
+    <strong>物体属性</strong>
+    <button id="inspect-close">关闭</button>
+  </div>
+  <div id="inspect-body"></div>
+</div>
 <div id="status">boot…</div>
 
 <!-- 行为审计抽屉 -->

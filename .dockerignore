@@ -1,0 +1,26 @@
+# 构建镜像时排除的内容
+# 目的：密钥绝不进镜像（铁律），同时减小上下文体积、加快构建
+
+# ---- 密钥与本地配置 ----
+server/config.json
+.env
+.env.*
+~/.petverse/credentials.json
+
+# ---- 版本控制与缓存 ----
+.git
+.gitignore
+**/__pycache__/
+**/*.pyc
+*.pyo
+
+# ---- 本地产物与临时文件 ----
+dist/
+docs/evidence/
+*.log
+.venv/
+venv/
+
+# ---- 编辑器配置 ----
+.vscode/
+.idea/

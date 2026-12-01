@@ -32,6 +32,7 @@ from config import Settings
 from maas import MaasClient
 from worldgen import generate_world
 from affordance_gen import generate_affordances
+from objectgen import generate_objects
 from storage import RuntimeStore, ArchiveStore
 
 settings = Settings()
@@ -93,6 +94,22 @@ async def api_affordances(req: Request):
 
 
 # ---------------------------------------------------------------------------
+# 按文本新增物体（增量，不重建世界）
+# ---------------------------------------------------------------------------
+@app.post("/api/objects")
+async def api_objects(req: Request):
+    body = await req.json()
+    prompt = (body or {}).get("prompt", "").strip()
+    world = (body or {}).get("world")
+    if not prompt:
+        return JSONResponse({"ok": False, "error": "prompt 为空"}, status_code=400)
+    if not isinstance(world, dict):
+        return JSONResponse({"ok": False, "error": "缺少 world"}, status_code=400)
+    result = generate_objects(client, prompt, world)
+    return JSONResponse(result, status_code=200 if result.get("ok") else 502)
+
+
+# ---------------------------------------------------------------------------
 # 世界存档（RDS）
 # ---------------------------------------------------------------------------
 @app.post("/api/archives")
@@ -136,7 +153,11 @@ def main():
     print("=" * 62)
     print(" 幻宠界 PetVerse 服务")
     print("   配置来源 : %s" % settings.config_source)
-    print("   MaaS 模型: %s" % settings.maas_model)
+    print("   推理后端 : %s（%s）" % (settings.maas_label, settings.maas_provider))
+    print("   模型     : %s" % settings.maas_model)
+    if len(settings.maas_backends) > 1:
+        print("   备用后端 : %d 个，按 config.json 的 presets 顺序尝试"
+              % (len(settings.maas_backends) - 1))
     print("   Redis    : %s" % (runtime.kind if runtime.kind else "memory"))
     print("   存档     : %s" % archive.kind)
     print("   地址     : http://%s:%d" % (settings.host, settings.port))

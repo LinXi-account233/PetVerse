@@ -1,13 +1,14 @@
 # PetVerse 本地/云上一键部署
 #
 # 用法：
-#   cp .env.example .env      # 填好 MaaS Key 与存储连接串
+#   cp .env.example .env      # 填好 MaaS Key（存储连接串可留空用本地兜底服务）
 #   docker compose up -d
 #
 # 说明：
-#   - 如果云上用托管 Redis / RDS，把 .env 里的 REDIS_URL / MYSQL_URL 指向内网地址，
-#     并把下面的 redis 服务删掉即可。
-#   - 这里的 redis 只是本地开发时的兜底，数据在容器卷里。
+#   - 本地开发默认拉起 redis + mysql 两个兜底服务，一条命令即可用。
+#   - 云上使用托管 Redis(DCS) / RDS 时，在 .env 里把 REDIS_URL / MYSQL_URL
+#     指向内网地址，并删除下面 redis / mysql 两个服务即可。
+#   - 不配任何存储时，服务会自动降级：Redis→内存，MySQL→SQLite。
 services:
   app:
     build: .
@@ -18,18 +19,38 @@ services:
     env_file:
       - .env
     environment:
-      # 没在 .env 里配 Redis 时，指向下面的本地 redis
+      # .env 里留空时，指向下面的本地服务
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      MYSQL_URL: ${MYSQL_URL:-mysql://petverse:petverse@mysql:3306/petverse}
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      mysql:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
     container_name: petverse-redis
     restart: unless-stopped
+    # 运行时状态可丢，不做持久化
     command: ["redis-server", "--appendonly", "no", "--save", ""]
+
+  mysql:
+    image: mysql:8
+    container_name: petverse-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-petverse_root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-petverse}
+      MYSQL_USER: ${MYSQL_USER:-petverse}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-petverse}
     volumes:
-      - redis-data:/data
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-petverse_root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
-  redis-data:
+  mysql-data:

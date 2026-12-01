@@ -1,9 +1,29 @@
 {
-  "_说明": "复制成 config.json 后填入你自己的值；config.json 不会被提交。",
+  "_说明": "复制成 config.json 后填入你自己的值；config.json 不会被提交。优先级：config.json > 环境变量 > 内置默认。推理后端用 maas.presets 配多个预设，运行时从第一项开始往下尝试，失败自动用下一个；不想用 presets 就删掉它，改上面的 provider/endpoint/model/api_key 单后端写法。presets 里 api_key 留空会回退环境变量。",
   "maas": {
-    "endpoint": "https://api.modelarts-maas.com/v2/chat/completions",
-    "model": "deepseek-v4.1-flash-1017",
-    "api_key": "在这里填华为云 MaaS 的 API Key"
+    "provider": "huawei",
+    "endpoint": "",
+    "model": "",
+    "api_key": "",
+    "presets": [
+      {
+        "name": "华为云 MaaS（主）",
+        "provider": "huawei",
+        "api_key": ""
+      },
+      {
+        "name": "DeepSeek（备）",
+        "provider": "deepseek",
+        "api_key": ""
+      },
+      {
+        "name": "本机 OpenAI 兼容（备）",
+        "provider": "custom",
+        "endpoint": "http://127.0.0.1:8000/v1/chat/completions",
+        "model": "你的模型名",
+        "api_key": ""
+      }
+    ]
   },
   "redis": {
     "url": "redis://127.0.0.1:6379/0",

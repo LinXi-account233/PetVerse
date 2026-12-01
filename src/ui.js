@@ -41,6 +41,8 @@
         btnClose: document.getElementById('btn-close'),
         btnAi: document.getElementById('btn-ai'),
         btnLearn: document.getElementById('btn-learn'),
+        btnAddObject: document.getElementById('btn-add-object'),
+        objPrompt: document.getElementById('obj-prompt'),
         btnAudit: document.getElementById('btn-audit'),
         btnAuditClose: document.getElementById('btn-audit-close'),
         audit: document.getElementById('audit'),
@@ -48,7 +50,13 @@
         auditList: document.getElementById('audit-list'),
         aiPrompt: document.getElementById('ai-prompt'),
         aiStatus: document.getElementById('ai-status'),
-        status: document.getElementById('status')
+        aiLabel: document.getElementById('ai-label'),
+        status: document.getElementById('status'),
+        inspect: document.getElementById('inspect-panel'),
+        inspectBody: document.getElementById('inspect-body'),
+        inspectClose: document.getElementById('inspect-close'),
+        sidebar: document.getElementById('sidebar'),
+        btnSidebarToggle: document.getElementById('sidebar-toggle')
       };
       this.logCount = 0;
     }
@@ -163,6 +171,58 @@
         : color;
     }
 
+    /* ---------------- 静物属性检查器（点击触发，固定位置） ---------------- */
+    /**
+     * 把实体的标签、数值、状态摊开给用户看。
+     * 只读 entity.tags / entity.stats / entity.board，不认识任何物体名，
+     * 所以换成 AI 生成的任意世界都能正常显示。
+     * 面板固定在右侧，不跟随鼠标；内容每次点击更新。
+     */
+    showInspect(entity) {
+      const body = this.el.inspectBody;
+      if (!body || !this.el.inspect) return;
+      const T = global.PV.tags;
+      const kindLabel = entity.kind === 'terrain' ? '地形'
+        : (entity.kind === 'prop' ? '静物' : (entity.kind === 'pet' ? '宠物' : '实体'));
+
+      const tags = entity.tags.list().filter((t) => T.dimOf(t) !== 'state');
+      const statuses = entity.board ? entity.board.labels() : [];
+      const s = entity.stats || {};
+
+      let html = '<div class="ht-name">' + escapeHtml(entity.name) + '</div>';
+      html += '<div class="ht-kind">' + kindLabel + ' · ' + escapeHtml(entity.id || '') + '</div>';
+
+      if (tags.length) {
+        html += '<div class="ht-sec"><div class="ht-sec-title">标签（属性组合）</div><div class="ht-tags">';
+        tags.forEach((t) => {
+          html += '<span class="ht-tag" title="' + escapeHtml(t) + '">' + escapeHtml(T.labelOf(t)) + '</span>';
+        });
+        html += '</div></div>';
+      }
+
+      html += '<div class="ht-sec"><div class="ht-sec-title">数值</div><div class="ht-stats">';
+      html += '<span>温度</span><b>' + (s.temperature != null ? s.temperature.toFixed(1) + '°' : '—') + '</b>';
+      html += '<span>湿度</span><b>' + (s.moisture != null ? Math.round(s.moisture * 100) + '%' : '—') + '</b>';
+      html += '<span>完整度</span><b>' + (s.integrity != null ? Math.round(s.integrity * 100) + '%' : '—') + '</b>';
+      html += '<span>状态数</span><b>' + statuses.length + '</b>';
+      html += '</div></div>';
+
+      if (statuses.length) {
+        html += '<div class="ht-sec"><div class="ht-sec-title">当前状态</div><div class="ht-tags">';
+        statuses.forEach((st) => {
+          html += '<span class="ht-tag state">' + escapeHtml(st.label) + ' ' + st.remain.toFixed(1) + 's</span>';
+        });
+        html += '</div></div>';
+      }
+
+      body.innerHTML = html;
+      this.el.inspect.classList.add('open');
+    }
+
+    hideInspect() {
+      if (this.el.inspect) this.el.inspect.classList.remove('open');
+    }
+
     /* ---------------- JSON 抽屉 ---------------- */
     openDrawer() { this.el.drawer.classList.add('open'); }
     closeDrawer() { this.el.drawer.classList.remove('open'); }
@@ -191,6 +251,11 @@
     setLearnBusy(busy) {
       this.el.btnLearn.disabled = !!busy;
       this.el.btnLearn.textContent = busy ? 'AI 正在设计…' : '让 AI 为当前世界设计新玩法';
+    }
+
+    setAddObjectBusy(busy) {
+      this.el.btnAddObject.disabled = !!busy;
+      this.el.btnAddObject.textContent = busy ? '添加中…' : '按描述添加物体';
     }
 
     /* ---------------- 行为审计 ---------------- */

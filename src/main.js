@@ -76,6 +76,7 @@
     loadSample(startKey);
 
     ui.setStatus('ready:0');
+    refreshBackendLabel();
     lastTime = performance.now();
     rafId = requestAnimationFrame(frame);
 
@@ -98,6 +99,27 @@
         ui.renderAudit(brain.audit());
         ui.openAudit();
       }, 500);
+    }
+  }
+
+  /* 当前推理后端名称来自服务端 /healthz：切换 config.json 的 presets 顺序后，前端自动跟着变 */
+  async function refreshBackendLabel() {
+    const el = ui && ui.el && ui.el.aiLabel;
+    if (!el) return;
+    try {
+      const resp = await fetch('/healthz', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const m = (data.config && data.config.maas) || {};
+      const backends = Array.isArray(m.backends) ? m.backends : [];
+      const primary = backends[0] || {};
+      const name = primary.name || m.label || m.provider;
+      if (!name) return;
+      let text = '自然语言造物 · ' + name;
+      if (backends.length > 1) text += ' · 备用 ' + (backends.length - 1) + ' 个';
+      el.textContent = text;
+    } catch (err) {
+      /* 静态/离线打开时保留默认文案 */
     }
   }
 
@@ -238,6 +260,8 @@
   }
 
   function loadData(data, key) {
+    // 换世界时收起属性检查器，避免停在上个世界的实体上
+    if (ui) ui.hideInspect();
     // 卸载旧世界
     if (world) PV.world.disposeWorld(scene, phys, world);
     // 旧控制器挂的接触阴影也要一起回收，否则每换一次世界就漏一张贴图
@@ -379,6 +403,44 @@
   }
 
   /* =========================================================================
+   * 按文本新增物体：一句话 -> /api/objects -> 增量装配，不重建世界
+   * ====================================================================== */
+  async function aiAddObject(text) {
+    text = (text || '').trim();
+    if (!text) { ui.setAiStatus('先写一句你想添加的东西吧', 'err'); return; }
+    if (!world) { ui.setAiStatus('还没有世界可以添加', 'err'); return; }
+
+    ui.setAddObjectBusy(true);
+    ui.setAiStatus('正在按描述添加物体…', 'busy');
+
+    try {
+      const resp = await fetch('/api/objects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text, world: world.raw })
+      });
+      const data = await resp.json();
+      if (!data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+
+      const added = PV.world.addEntities(scene, phys, world, data.objects || []);
+      ui.renderAudit(brain.audit());
+      const tok = data.usage && data.usage.total_tokens ? data.usage.total_tokens : '?';
+      const names = (data.objects || []).map((o) => o.name).join('、');
+      ui.setAiStatus('已添加 ' + added + ' 个物体：' + names + ' · ' + tok + ' tokens', '');
+      ui.el.objPrompt.value = '';
+    } catch (err) {
+      const m = String(err && err.message || err);
+      if (/Failed to fetch|NetworkError|Load failed/i.test(m)) {
+        ui.setAiStatus('连不上本地服务。请在项目目录运行：python server/app.py', 'err');
+      } else {
+        ui.setAiStatus('添加失败：' + m, 'err');
+      }
+    } finally {
+      ui.setAddObjectBusy(false);
+    }
+  }
+
+  /* =========================================================================
    * 事件绑定
    * ====================================================================== */
   function wireEvents() {
@@ -430,6 +492,15 @@
       }
     });
 
+    // ---- 按描述添加物体 ----
+    ui.el.btnAddObject.addEventListener('click', () => aiAddObject(ui.el.objPrompt.value));
+    ui.el.objPrompt.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        aiAddObject(ui.el.objPrompt.value);
+      }
+    });
+
     // ---- 行为审计 ----
     ui.el.btnAudit.addEventListener('click', () => {
       ui.renderAudit(brain.audit());
@@ -438,32 +509,160 @@
     });
     ui.el.btnAuditClose.addEventListener('click', () => ui.closeAudit());
 
-    // ---- 相机交互：拖拽旋转 / 滚轮缩放 / 双击复位 ----
+    // ---- 侧边栏折叠 ----
+    ui.el.btnSidebarToggle.addEventListener('click', () => {
+      const collapsed = ui.el.sidebar.classList.toggle('collapsed');
+      document.body.classList.toggle('sb-collapsed', collapsed);
+      ui.el.btnSidebarToggle.textContent = collapsed ? '☰' : '×';
+      ui.el.btnSidebarToggle.title = collapsed ? '展开侧边栏' : '收起侧边栏';
+    });
+
+    // ---- 属性检查器关闭 ----
+    ui.el.inspectClose.addEventListener('click', () => ui.hideInspect());
+
+    // ---- 相机/拾取交互：拖拽旋转 · 点击静物看属性 · 拎起宠物 · 滚轮缩放 · 双击复位 ----
     const dom = renderer.domElement;
+
+    // 拾取用：屏幕坐标 -> NDC -> 正交相机发射线
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.5);
+    const hitPoint = new THREE.Vector3();
+
     let dragging = false, lx = 0, ly = 0;
+    let downX = 0, downY = 0, clickCandidate = null;
+    // 抓取状态机：点击抓起/再点放下，同时兼容按住拖拽（松手放下）
+    let pressActive = false, pressMode = '', pressMoved = false;
+    const PRESS_MOVE = 6;   // 按下到松开的位移阈值，超过视为拖拽
+
+    const isGrabbed = () => !!(controller && controller.grabbed);
+
+    function castRay(clientX, clientY) {
+      const rect = dom.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+    }
+
+    /** 命中地形/静物则返回实体；宠物不在此列（单独判定，避免和抓取冲突） */
+    function pickEntity(clientX, clientY) {
+      if (!world) return null;
+      castRay(clientX, clientY);
+      const meshes = [];
+      world.terrain.forEach((t) => { if (t.mesh) meshes.push(t.mesh); });
+      world.props.forEach((p) => { if (p.mesh) meshes.push(p.mesh); });
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (!hits.length) return null;
+      const id = hits[0].object.userData.entityId;
+      return world.entities.find((e) => e.id === id) || null;
+    }
+
+    function pickPet(clientX, clientY) {
+      if (!world || !world.pet || !world.pet.mesh) return false;
+      castRay(clientX, clientY);
+      return raycaster.intersectObject(world.pet.mesh, true).length > 0;
+    }
 
     dom.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;   // 只响应左键
+      downX = e.clientX; downY = e.clientY;
+      pressMoved = false;
+      pressActive = false;
+
+      // 已经抓起：这次按下可能是"再点一下放下"，先记下，松开时判定
+      if (isGrabbed()) {
+        pressMode = 'release';
+        pressActive = true;
+        dom.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // 未抓起：点到宠物就立即抓起（之后鼠标移动宠物跟随）
+      if (pickPet(e.clientX, e.clientY)) {
+        pressMode = 'grab';
+        pressActive = true;
+        clickCandidate = null;
+        controller.grab();
+        dom.style.cursor = 'grabbing';
+        dom.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // 其余先当作可能的拖拽；命中实体则在"点击"判定里打开检查器
+      clickCandidate = pickEntity(e.clientX, e.clientY);
       dragging = true; lx = e.clientX; ly = e.clientY;
       dom.setPointerCapture(e.pointerId);
     });
+
     dom.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - lx, dy = e.clientY - ly;
-      lx = e.clientX; ly = e.clientY;
-      cam.theta -= dx * 0.006;
-      cam.phi = Math.max(0.22, Math.min(1.42, cam.phi - dy * 0.004));
-      updateCamera();
+      // 1) 抓起中：宠物跟随鼠标，落在与悬停高度相同的水平面上
+      if (isGrabbed()) {
+        castRay(e.clientX, e.clientY);
+        dragPlane.constant = -controller.grabY;
+        if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+          controller.grabMove(hitPoint.x, hitPoint.z);
+        }
+        if (pressActive && Math.hypot(e.clientX - downX, e.clientY - downY) >= PRESS_MOVE) {
+          pressMoved = true;
+        }
+        return;
+      }
+      // 2) 正在旋转相机
+      if (dragging) {
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+        cam.theta -= dx * 0.006;
+        cam.phi = Math.max(0.22, Math.min(1.42, cam.phi - dy * 0.004));
+        updateCamera();
+        return;
+      }
+      // 3) 空闲：只在悬停宠物时提示"可抓取"，属性改为点击才看
+      dom.style.cursor = pickPet(e.clientX, e.clientY) ? 'grab' : 'default';
     });
+
     dom.addEventListener('pointerup', (e) => {
+      if (isGrabbed()) {
+        if (pressActive) {
+          if (pressMode === 'grab') {
+            // 未抓起时按下：拖拽过 → 松手放下；只是点一下 → 保持抓起
+            if (pressMoved) controller.release();
+          } else if (pressMode === 'release') {
+            // 已抓起后：再点一下（无拖动）→ 放下；拖动 → 继续抓着调整位置
+            if (!pressMoved) controller.release();
+          }
+        }
+        pressActive = false; pressMode = '';
+        dom.style.cursor = isGrabbed() ? 'grabbing' : 'default';
+        dragging = false; clickCandidate = null;
+        try { dom.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        return;
+      }
+      if (dragging) {
+        // 位移很小 = 点击（而非拖拽旋转）：点击实体看属性，点空白关掉
+        const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (moved < PRESS_MOVE) {
+          if (clickCandidate) ui.showInspect(clickCandidate);
+          else ui.hideInspect();
+        }
+      }
       dragging = false;
+      clickCandidate = null;
+      pressActive = false; pressMode = '';
       try { dom.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
     });
+
+    dom.addEventListener('pointerleave', () => {
+      if (isGrabbed()) return;   // 抓起时靠 pointer capture 继续跟随
+      dom.style.cursor = 'default';
+    });
+
     dom.addEventListener('wheel', (e) => {
       e.preventDefault();
       cam.viewSize = Math.max(12, Math.min(46, cam.viewSize * (1 + e.deltaY * 0.0012)));
       applyViewport();
     }, { passive: false });
     dom.addEventListener('dblclick', () => {
+      if (isGrabbed()) return;
       cam.theta = Math.PI * 0.28;
       cam.phi = 0.92;
       cam.viewSize = 26;

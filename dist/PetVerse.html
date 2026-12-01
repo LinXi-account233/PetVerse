@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>幻宠界 PetVerse · 单文件版</title>
+<!-- 内联图标：省一次请求，也避免服务端日志里刷 favicon 404 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d6d'/%3E%3Ccircle cx='12' cy='14' r='2.4' fill='%23fff'/%3E%3Ccircle cx='21' cy='14' r='2.4' fill='%23fff'/%3E%3Cpath d='M10 21c3 3 9 3 12 0' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <!--
   幻宠界 PetVerse —— 华为 ICT 大赛 2026-2027 创新赛 · 赛题 1
   ---------------------------------------------------------------
@@ -53,13 +55,26 @@
     padding: 12px 14px;
   }
 
-  /* ---------- 左上：品牌与世界切换 ---------- */
-  #brand { top: 18px; left: 18px; width: 292px; }
-  #brand h1 {
+  /* ---------- 左侧：功能侧边栏（可折叠） ---------- */
+  #sidebar {
+    top: 0; left: 0; bottom: 0; width: 268px;
+    border-radius: 0 14px 14px 0;
+    padding: 54px 14px 14px;
+    overflow-y: auto;
+    transition: transform .25s ease;
+  }
+  #sidebar.collapsed { transform: translateX(-100%); }
+  #sidebar h1 {
     margin: 0 0 2px; font-size: 17px; letter-spacing: .5px; font-weight: 700;
   }
-  #brand h1 span { color: var(--accent); }
-  #brand .sub { font-size: 11px; color: var(--ink-dim); line-height: 1.5; margin-bottom: 10px; }
+  #sidebar h1 span { color: var(--accent); }
+  #sidebar .sub { font-size: 11px; color: var(--ink-dim); line-height: 1.5; margin-bottom: 10px; }
+  #sidebar-toggle {
+    position: fixed; z-index: 30; top: 14px; left: 14px;
+    width: 34px; height: 34px; padding: 0; font-size: 15px; line-height: 1;
+    background: rgba(255,255,255,.9);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
   .row { display: flex; gap: 6px; align-items: center; }
 
   /* ---------- AI 造物区 ---------- */
@@ -75,6 +90,12 @@
     outline: none; transition: .15s;
   }
   #ai-prompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,125,109,.10); }
+  #obj-prompt {
+    width: 100%; height: 30px; box-sizing: border-box; font-family: inherit; font-size: 11px;
+    padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fbfdfd; color: var(--ink); outline: none; transition: .15s;
+  }
+  #obj-prompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,125,109,.10); }
   .ai-status {
     font-size: 10px; color: var(--ink-dim); line-height: 1.5; margin-top: 6px;
     min-height: 15px;
@@ -122,8 +143,11 @@
   .chip.state { background: rgba(194,84,58,.10); color: var(--warn); border-color: rgba(194,84,58,.20); }
   .chip.tag  { background: rgba(34,40,47,.05); color: var(--ink-dim); border-color: var(--line); }
 
-  /* ---------- 左下：推理链 ---------- */
-  #explain { left: 18px; bottom: 18px; width: 420px; max-height: 44vh; display: flex; flex-direction: column; }
+  /* ---------- 侧边栏底部：规则推理链 ---------- */
+  #explain {
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+    display: flex; flex-direction: column; max-height: 34vh;
+  }
   #explain h2 {
     margin: 0 0 8px; font-size: 11px; letter-spacing: 1.2px; color: var(--ink-dim);
     font-weight: 600; text-transform: uppercase;
@@ -175,6 +199,33 @@
     font-size: 11px; color: rgba(34,40,47,.55); background: rgba(255,255,255,.6);
     padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.8);
   }
+  /* ---------- 右侧：物体属性检查器（点击弹出，固定位置） ---------- */
+  #inspect-panel {
+    position: fixed; z-index: 12; right: 18px; top: 50%; transform: translateY(-50%);
+    width: 264px; max-height: 72vh; display: none; flex-direction: column;
+  }
+  #inspect-panel.open { display: flex; }
+  #inspect-panel .inspect-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px;
+  }
+  #inspect-panel .inspect-head strong { font-size: 12px; }
+  #inspect-panel .inspect-head button { font-size: 11px; padding: 3px 8px; }
+  #inspect-body { overflow-y: auto; font-size: 11px; line-height: 1.6; color: var(--ink); }
+  #inspect-body .ht-name { font-size: 12.5px; font-weight: 700; margin-bottom: 1px; }
+  #inspect-body .ht-kind { font-size: 9.5px; color: var(--ink-dim); }
+  #inspect-body .ht-sec { margin-top: 7px; }
+  #inspect-body .ht-sec-title { font-size: 9px; letter-spacing: .8px; color: var(--ink-dim); margin-bottom: 3px; }
+  #inspect-body .ht-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+  #inspect-body .ht-tag {
+    font-size: 9.5px; padding: 1px 6px; border-radius: 999px;
+    background: rgba(47,125,109,.10); color: var(--accent);
+    border: 1px solid rgba(47,125,109,.18);
+  }
+  #inspect-body .ht-tag.state { background: rgba(194,84,58,.10); color: var(--warn); border-color: rgba(194,84,58,.20); }
+  #inspect-body .ht-stats { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 8px; font-size: 10px; color: var(--ink-dim); }
+  #inspect-body .ht-stats b { color: var(--ink); font-weight: 600; }
+
   #status { position: fixed; z-index: 99; left: 8px; top: 8px; font-size: 9px; color: #9aa6b0; pointer-events: none; }
 </style>
 </head>
@@ -183,8 +234,9 @@
 <div id="stage"></div>
 <div id="tilt-shift"></div>
 
-<!-- 左上：品牌 + 世界切换 -->
-<div class="panel" id="brand">
+<!-- 左侧：功能侧边栏（可折叠） -->
+<button id="sidebar-toggle" title="收起/展开侧边栏">×</button>
+<aside class="panel" id="sidebar">
   <h1>幻宠<span>界</span> · PetVerse</h1>
   <div class="sub">大模型造物 · 标签驱动的涌现式物理世界</div>
   <div class="row">
@@ -197,9 +249,9 @@
     <button id="btn-reset" style="flex:1" title="清空所有状态">重置</button>
   </div>
 
-  <!-- AI 造物：自然语言 -> 华为云 MaaS -> 世界 JSON -->
+  <!-- AI 造物：自然语言 -> 推理服务 -> 世界 JSON -->
   <div class="ai-box">
-    <div class="ai-label">自然语言造物 · 华为云 MaaS</div>
+    <div class="ai-label" id="ai-label">自然语言造物 · 推理服务</div>
     <textarea id="ai-prompt" spellcheck="false" placeholder="例如：一只机器狗在结冰的湖边巡逻"></textarea>
     <div class="row" style="margin-top:6px">
       <button class="primary" id="btn-ai" style="flex:1">用一句话生成世界</button>
@@ -207,21 +259,27 @@
     <div class="row" style="margin-top:6px">
       <button id="btn-learn" style="flex:1">让 AI 为当前世界设计新玩法</button>
     </div>
-    <div class="ai-status" id="ai-status">需要本地服务：python server/petverse_server.py</div>
+    <div style="margin-top:8px">
+      <input id="obj-prompt" type="text" spellcheck="false" placeholder="再放一个…（如：一棵结冰的枯树 / 一滩温水）">
+    </div>
+    <div class="row" style="margin-top:4px">
+      <button id="btn-add-object" style="flex:1">按描述添加物体</button>
+    </div>
+    <div class="ai-status" id="ai-status">需要本地服务：python server/app.py</div>
   </div>
-</div>
+
+  <!-- 规则推理链：归并到侧边栏底部，随侧边栏一起收起/展开 -->
+  <div id="explain">
+    <h2>规则推理链 / 为什么会这样</h2>
+    <div id="explain-list"></div>
+  </div>
+</aside>
 
 <!-- 右上：世界说明 -->
 <div class="panel" id="world-meta">
   <div class="title" id="meta-title">加载中…</div>
   <div class="story" id="meta-story"></div>
   <div class="chips" id="meta-chips"></div>
-</div>
-
-<!-- 左下：规则推理链 -->
-<div class="panel" id="explain">
-  <h2>规则推理链 / 为什么会这样</h2>
-  <div id="explain-list"></div>
 </div>
 
 <!-- 右下：宠物状态 -->
@@ -243,7 +301,7 @@
   </div>
 </div>
 
-<div id="hintbar">拖拽旋转视角 · 滚轮缩放 · 双击复位</div>
+<div id="hintbar">拖拽旋转视角 · 点击静物看属性 · 按住宠物拖拽放置 · 滚轮缩放 · 双击复位</div>
 
 <!-- JSON 抽屉 -->
 <div class="panel" id="drawer">
@@ -258,6 +316,13 @@
   </div>
 </div>
 
+<div class="panel" id="inspect-panel">
+  <div class="inspect-head">
+    <strong>物体属性</strong>
+    <button id="inspect-close">关闭</button>
+  </div>
+  <div id="inspect-body"></div>
+</div>
 <div id="status">boot…</div>
 
 <!-- 行为审计抽屉 -->
@@ -1400,6 +1465,21 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
 
     // ---------- 2. 静物（可被宠物玩的东西）----------
     // 用真实物理体：宠物走过去撞它，它真的会被推动
+
+    // 静物的 pos.y 是"中心高度"，但数据（尤其 AI 生成的）经常直接给地面高度，
+    // 结果半个物体陷进地里、或与地面共面闪烁。这里按落点最高地形顶面把静物"扶正"。
+    function terrainTopAt(x, z) {
+      let top = -Infinity;
+      terrain.forEach((t) => {
+        const p = t.mesh.position;
+        const s = t.size;
+        if (Math.abs(x - p.x) <= s[0] / 2 && Math.abs(z - p.z) <= s[2] / 2) {
+          top = Math.max(top, p.y + s[1] / 2);
+        }
+      });
+      return top;
+    }
+
     (data.props || []).forEach((def) => {
       const e = makeEntity(def, 'prop');
       const size = def.size || [0.6, 0.6, 0.6];
@@ -1414,8 +1494,16 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         metalness: e.tags.has('metal') ? 0.6 : 0.05
       });
       if (e.tags.has('plant')) mat.roughness = 0.7;
+
+      // 中心高度至少放到"地面顶面 + 自身半高 + 一点缝隙"，避免陷入/共面闪烁
+      const halfH = isRound ? size[0] / 2 : size[1] / 2;
+      const groundTop = terrainTopAt(def.pos[0], def.pos[2]);
+      const hasGround = isFinite(groundTop);
+      const minY = hasGround ? groundTop + halfH + 0.02 : -Infinity;
+      const centerY = (hasGround && def.pos[1] < minY) ? minY : def.pos[1];
+
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(def.pos[0], def.pos[1], def.pos[2]);
+      mesh.position.set(def.pos[0], centerY, def.pos[2]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.entityId = e.id;
@@ -1433,7 +1521,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       body.addShape(isRound
         ? new CANNON.Sphere(size[0] / 2)
         : new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
-      body.position.set(def.pos[0], def.pos[1], def.pos[2]);
+      body.position.set(def.pos[0], centerY, def.pos[2]);
       body.userData = { entityId: e.id, kind: 'prop' };
       physWorld.addBody(body);
 
@@ -1494,6 +1582,126 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     };
   }
 
+  /* -------------------------------------------------------------------------
+   * 运行期增量装配：用户按描述新增物体时，不重建整个世界，只把新实体加进来。
+   * 逻辑与 loadWorldFromJSON 保持一致（同样的材质 / 物理 / 静物扶正），
+   * 所以"生成的物体"和"后加的物体"行为完全一致。
+   * ---------------------------------------------------------------------- */
+  function addEntities(scene, physWorld, world, defs) {
+    if (!world || !Array.isArray(defs) || !defs.length) return 0;
+    const group = world.group;
+    let added = 0;
+
+    // 当前世界某坐标上方最高的地形顶面（用于把静物扶正到地面上）
+    function topAt(x, z) {
+      let top = -Infinity;
+      world.terrain.forEach((t) => {
+        const p = t.mesh.position;
+        const s = t.size;
+        if (Math.abs(x - p.x) <= s[0] / 2 && Math.abs(z - p.z) <= s[2] / 2) {
+          top = Math.max(top, p.y + s[1] / 2);
+        }
+      });
+      return top;
+    }
+
+    defs.forEach((raw) => {
+      if (!raw || !Array.isArray(raw.tags) || !raw.tags.length) return;
+      const kind = raw.kind === 'terrain' ? 'terrain' : 'prop';
+
+      // id 去重，避免与现有实体冲突
+      let id = String(raw.id || (kind + '_new'));
+      const used = new Set(world.entities.map((e) => e.id));
+      while (used.has(id)) id += '_2';
+      const def = Object.assign({}, raw, { id: id });
+
+      const e = makeEntity(def, kind);
+      const size = def.size || (kind === 'terrain' ? [4, 0.4, 4] : [0.6, 0.6, 0.6]);
+      let geo, mat, mesh, body, centerY;
+      let isRound = false;
+
+      if (kind === 'terrain') {
+        geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(e.color).convertSRGBToLinear(),
+          roughness: 0.86,
+          metalness: e.tags.has('metal') ? 0.45 : 0.05,
+          flatShading: false
+        });
+        if (e.tags.has('liquid')) {
+          mat.transparent = true;
+          mat.opacity = 0.82;
+          mat.roughness = 0.25;
+          mat.emissive = new THREE.Color(e.color).convertSRGBToLinear()
+            .multiplyScalar(e.tags.has('hot') ? 0.55 : 0.18);
+        }
+        centerY = def.pos[1];
+      } else {
+        isRound = e.tags.has('round') || e.tags.has('rollable');
+        geo = isRound
+          ? new THREE.SphereGeometry(size[0] / 2, 20, 14)
+          : new THREE.BoxGeometry(size[0], size[1], size[2]);
+        mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(e.color).convertSRGBToLinear(),
+          roughness: e.tags.has('metal') ? 0.45 : 0.85,
+          metalness: e.tags.has('metal') ? 0.6 : 0.05
+        });
+        if (e.tags.has('plant')) mat.roughness = 0.7;
+        const halfH = isRound ? size[0] / 2 : size[1] / 2;
+        const gt = topAt(def.pos[0], def.pos[2]);
+        const hasGround = isFinite(gt);
+        const minY = hasGround ? gt + halfH + 0.02 : -Infinity;
+        centerY = (hasGround && def.pos[1] < minY) ? minY : def.pos[1];
+      }
+
+      mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(def.pos[0], centerY, def.pos[2]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.entityId = e.id;
+      mesh.userData.tags = e.tags.list();
+      group.add(mesh);
+
+      if (kind === 'terrain') {
+        body = new CANNON.Body({ mass: 0, material: matFor('terrain', 'terrain') });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
+        body.userData = { entityId: e.id };
+      } else {
+        const mass = def.mass !== undefined ? def.mass : Math.max(0.2, size[0] * size[1] * size[2] * 3);
+        body = new CANNON.Body({
+          mass: mass,
+          material: matFor('prop', 'prop'),
+          linearDamping: 0.45,
+          angularDamping: 0.5
+        });
+        body.addShape(isRound
+          ? new CANNON.Sphere(size[0] / 2)
+          : new CANNON.Box(new CANNON.Vec3(size[0] / 2, size[1] / 2, size[2] / 2)));
+        body.userData = { entityId: e.id, kind: 'prop' };
+      }
+      body.position.set(def.pos[0], centerY, def.pos[2]);
+      physWorld.addBody(body);
+
+      e.mesh = mesh;
+      e.body = body;
+      e.size = size;
+      e.board.entity = e;
+      e.board.onChange = () => applyEntityVisual(e);
+
+      world.entities.push(e);
+      if (kind === 'terrain') world.terrain.push(e); else world.props.push(e);
+
+      // 同步原始数据：JSON 抽屉、存档、后续"设计玩法"都要能看到新物体
+      if (world.raw) {
+        const bucket = kind === 'terrain' ? 'terrain' : 'props';
+        if (!Array.isArray(world.raw[bucket])) world.raw[bucket] = [];
+        world.raw[bucket].push(def);
+      }
+      added++;
+    });
+    return added;
+  }
+
   /**
    * 状态变化后刷新实体外观。
    * 只读 visual.tint —— 不认识任何状态名。
@@ -1532,6 +1740,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   global.PV.world = {
     SAMPLES: SAMPLES,
     loadWorldFromJSON: loadWorldFromJSON,
+    addEntities: addEntities,
     disposeWorld: disposeWorld,
     applyEntityVisual: applyEntityVisual,
     makeEntity: makeEntity,
@@ -1608,6 +1817,10 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       this._busy = false;
       this._busyTimer = 0;
       this.brain = null;
+
+      // 抓取交互：用户用鼠标把宠物拎起来，拖到别处放下
+      this.grabbed = false;
+      this.grabY = 1.5;
 
       // 感知结果
       this.ground = null;       // 脚下实体
@@ -1759,6 +1972,69 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       this.waypoint = null;
     }
 
+    /* ------------------------------------------------------------------
+     * 抓取交互：鼠标拎起宠物、拖动、放下。
+     * 只改物理位置与速度，不碰任何"这是什么动物"的判断。
+     * ------------------------------------------------------------------ */
+    grab() {
+      this.grabbed = true;
+      this._busy = true;
+      this._busyTimer = 1e9;          // 抓在手里期间禁止决策层接管
+      this.waypoint = null;
+      this.grabY = Math.max(this.body.position.y + 0.9, 1.3);
+      this.body.velocity.set(0, 0, 0);
+      this.body.angularVelocity.set(0, 0, 0);
+    }
+
+    /** 鼠标拖动时更新水平位置，竖直高度由 _updateGrabbed 固定 */
+    grabMove(x, z) {
+      if (!this.grabbed) return;
+      this.body.position.x = x;
+      this.body.position.z = z;
+    }
+
+    /** 松手：恢复自由，交给重力自然落地 */
+    release() {
+      if (!this.grabbed) return;
+      this.grabbed = false;
+      this._busy = false;
+      this._busyTimer = 0;
+      this.body.velocity.set(0, 0, 0);
+      this.body.angularVelocity.set(0, 0, 0);
+      this.state = STATE.IDLE;
+      this.stateTimer = 0.4;
+      if (this.shadow) this.shadow.material.opacity = 0.55;
+    }
+
+    /** 被抓在手里时的每帧表现：悬停、跟随、四脚离地 */
+    _updateGrabbed(dt) {
+      const body = this.body;
+      // 高度锁定在拎起高度，速度清零，物理就不会把宠物往下拽
+      body.position.y = this.grabY;
+      body.velocity.set(0, 0, 0);
+      body.angularVelocity.set(0, 0, 0);
+
+      const p = body.position;
+      this.pet.mesh.position.set(p.x, p.y - 0.42, p.z);
+      this.pet.mesh.rotation.y = this.facing;
+
+      // 用 rear 姿势表现"被拎起来"，视觉上四脚离地
+      const visual = this.pet.board.visual();
+      this.pet.appearance.update(dt, {
+        verb: 'rear', moving: false, speedRatio: 0, visual: visual
+      });
+      this.effects.ambientTick(this.pet, dt, visual);
+
+      // 悬空时影子淡出，落地后由正常逻辑恢复
+      if (this.shadow) this.shadow.material.opacity = 0;
+
+      this.report.state = STATE.IDLE;
+      this.report.stateLabel = '被拎起来';
+      this.report.groundName = '悬空';
+      this.report.moving = false;
+      this.report.speedRatio = 0;
+    }
+
     _enter(state, timer) {
       this.state = state;
       this.stateTimer = timer;
@@ -1821,6 +2097,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
      * 每帧主流程
      * ------------------------------------------------------------------ */
     update(dt) {
+      // 被抓在手里：只跟随鼠标悬停，不感知、不决策、不自己乱走
+      if (this.grabbed) { this._updateGrabbed(dt); return; }
       const ground = this.senseGround();
       this.senseContacts();
       this.think(dt);
@@ -3279,6 +3557,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         btnClose: document.getElementById('btn-close'),
         btnAi: document.getElementById('btn-ai'),
         btnLearn: document.getElementById('btn-learn'),
+        btnAddObject: document.getElementById('btn-add-object'),
+        objPrompt: document.getElementById('obj-prompt'),
         btnAudit: document.getElementById('btn-audit'),
         btnAuditClose: document.getElementById('btn-audit-close'),
         audit: document.getElementById('audit'),
@@ -3286,7 +3566,13 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         auditList: document.getElementById('audit-list'),
         aiPrompt: document.getElementById('ai-prompt'),
         aiStatus: document.getElementById('ai-status'),
-        status: document.getElementById('status')
+        aiLabel: document.getElementById('ai-label'),
+        status: document.getElementById('status'),
+        inspect: document.getElementById('inspect-panel'),
+        inspectBody: document.getElementById('inspect-body'),
+        inspectClose: document.getElementById('inspect-close'),
+        sidebar: document.getElementById('sidebar'),
+        btnSidebarToggle: document.getElementById('sidebar-toggle')
       };
       this.logCount = 0;
     }
@@ -3401,6 +3687,58 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         : color;
     }
 
+    /* ---------------- 静物属性检查器（点击触发，固定位置） ---------------- */
+    /**
+     * 把实体的标签、数值、状态摊开给用户看。
+     * 只读 entity.tags / entity.stats / entity.board，不认识任何物体名，
+     * 所以换成 AI 生成的任意世界都能正常显示。
+     * 面板固定在右侧，不跟随鼠标；内容每次点击更新。
+     */
+    showInspect(entity) {
+      const body = this.el.inspectBody;
+      if (!body || !this.el.inspect) return;
+      const T = global.PV.tags;
+      const kindLabel = entity.kind === 'terrain' ? '地形'
+        : (entity.kind === 'prop' ? '静物' : (entity.kind === 'pet' ? '宠物' : '实体'));
+
+      const tags = entity.tags.list().filter((t) => T.dimOf(t) !== 'state');
+      const statuses = entity.board ? entity.board.labels() : [];
+      const s = entity.stats || {};
+
+      let html = '<div class="ht-name">' + escapeHtml(entity.name) + '</div>';
+      html += '<div class="ht-kind">' + kindLabel + ' · ' + escapeHtml(entity.id || '') + '</div>';
+
+      if (tags.length) {
+        html += '<div class="ht-sec"><div class="ht-sec-title">标签（属性组合）</div><div class="ht-tags">';
+        tags.forEach((t) => {
+          html += '<span class="ht-tag" title="' + escapeHtml(t) + '">' + escapeHtml(T.labelOf(t)) + '</span>';
+        });
+        html += '</div></div>';
+      }
+
+      html += '<div class="ht-sec"><div class="ht-sec-title">数值</div><div class="ht-stats">';
+      html += '<span>温度</span><b>' + (s.temperature != null ? s.temperature.toFixed(1) + '°' : '—') + '</b>';
+      html += '<span>湿度</span><b>' + (s.moisture != null ? Math.round(s.moisture * 100) + '%' : '—') + '</b>';
+      html += '<span>完整度</span><b>' + (s.integrity != null ? Math.round(s.integrity * 100) + '%' : '—') + '</b>';
+      html += '<span>状态数</span><b>' + statuses.length + '</b>';
+      html += '</div></div>';
+
+      if (statuses.length) {
+        html += '<div class="ht-sec"><div class="ht-sec-title">当前状态</div><div class="ht-tags">';
+        statuses.forEach((st) => {
+          html += '<span class="ht-tag state">' + escapeHtml(st.label) + ' ' + st.remain.toFixed(1) + 's</span>';
+        });
+        html += '</div></div>';
+      }
+
+      body.innerHTML = html;
+      this.el.inspect.classList.add('open');
+    }
+
+    hideInspect() {
+      if (this.el.inspect) this.el.inspect.classList.remove('open');
+    }
+
     /* ---------------- JSON 抽屉 ---------------- */
     openDrawer() { this.el.drawer.classList.add('open'); }
     closeDrawer() { this.el.drawer.classList.remove('open'); }
@@ -3429,6 +3767,11 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     setLearnBusy(busy) {
       this.el.btnLearn.disabled = !!busy;
       this.el.btnLearn.textContent = busy ? 'AI 正在设计…' : '让 AI 为当前世界设计新玩法';
+    }
+
+    setAddObjectBusy(busy) {
+      this.el.btnAddObject.disabled = !!busy;
+      this.el.btnAddObject.textContent = busy ? '添加中…' : '按描述添加物体';
     }
 
     /* ---------------- 行为审计 ---------------- */
@@ -3590,6 +3933,7 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     loadSample(startKey);
 
     ui.setStatus('ready:0');
+    refreshBackendLabel();
     lastTime = performance.now();
     rafId = requestAnimationFrame(frame);
 
@@ -3612,6 +3956,27 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
         ui.renderAudit(brain.audit());
         ui.openAudit();
       }, 500);
+    }
+  }
+
+  /* 当前推理后端名称来自服务端 /healthz：切换 config.json 的 presets 顺序后，前端自动跟着变 */
+  async function refreshBackendLabel() {
+    const el = ui && ui.el && ui.el.aiLabel;
+    if (!el) return;
+    try {
+      const resp = await fetch('/healthz', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const m = (data.config && data.config.maas) || {};
+      const backends = Array.isArray(m.backends) ? m.backends : [];
+      const primary = backends[0] || {};
+      const name = primary.name || m.label || m.provider;
+      if (!name) return;
+      let text = '自然语言造物 · ' + name;
+      if (backends.length > 1) text += ' · 备用 ' + (backends.length - 1) + ' 个';
+      el.textContent = text;
+    } catch (err) {
+      /* 静态/离线打开时保留默认文案 */
     }
   }
 
@@ -3752,6 +4117,8 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   }
 
   function loadData(data, key) {
+    // 换世界时收起属性检查器，避免停在上个世界的实体上
+    if (ui) ui.hideInspect();
     // 卸载旧世界
     if (world) PV.world.disposeWorld(scene, phys, world);
     // 旧控制器挂的接触阴影也要一起回收，否则每换一次世界就漏一张贴图
@@ -3893,6 +4260,44 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
   }
 
   /* =========================================================================
+   * 按文本新增物体：一句话 -> /api/objects -> 增量装配，不重建世界
+   * ====================================================================== */
+  async function aiAddObject(text) {
+    text = (text || '').trim();
+    if (!text) { ui.setAiStatus('先写一句你想添加的东西吧', 'err'); return; }
+    if (!world) { ui.setAiStatus('还没有世界可以添加', 'err'); return; }
+
+    ui.setAddObjectBusy(true);
+    ui.setAiStatus('正在按描述添加物体…', 'busy');
+
+    try {
+      const resp = await fetch('/api/objects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text, world: world.raw })
+      });
+      const data = await resp.json();
+      if (!data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+
+      const added = PV.world.addEntities(scene, phys, world, data.objects || []);
+      ui.renderAudit(brain.audit());
+      const tok = data.usage && data.usage.total_tokens ? data.usage.total_tokens : '?';
+      const names = (data.objects || []).map((o) => o.name).join('、');
+      ui.setAiStatus('已添加 ' + added + ' 个物体：' + names + ' · ' + tok + ' tokens', '');
+      ui.el.objPrompt.value = '';
+    } catch (err) {
+      const m = String(err && err.message || err);
+      if (/Failed to fetch|NetworkError|Load failed/i.test(m)) {
+        ui.setAiStatus('连不上本地服务。请在项目目录运行：python server/app.py', 'err');
+      } else {
+        ui.setAiStatus('添加失败：' + m, 'err');
+      }
+    } finally {
+      ui.setAddObjectBusy(false);
+    }
+  }
+
+  /* =========================================================================
    * 事件绑定
    * ====================================================================== */
   function wireEvents() {
@@ -3944,6 +4349,15 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
       }
     });
 
+    // ---- 按描述添加物体 ----
+    ui.el.btnAddObject.addEventListener('click', () => aiAddObject(ui.el.objPrompt.value));
+    ui.el.objPrompt.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        aiAddObject(ui.el.objPrompt.value);
+      }
+    });
+
     // ---- 行为审计 ----
     ui.el.btnAudit.addEventListener('click', () => {
       ui.renderAudit(brain.audit());
@@ -3952,32 +4366,160 @@ T>=2*U&&(x._wakeUpAfterNarrowphase=!0)}if(R.allowSleep&&R.type===c.DYNAMIC&&R.sl
     });
     ui.el.btnAuditClose.addEventListener('click', () => ui.closeAudit());
 
-    // ---- 相机交互：拖拽旋转 / 滚轮缩放 / 双击复位 ----
+    // ---- 侧边栏折叠 ----
+    ui.el.btnSidebarToggle.addEventListener('click', () => {
+      const collapsed = ui.el.sidebar.classList.toggle('collapsed');
+      document.body.classList.toggle('sb-collapsed', collapsed);
+      ui.el.btnSidebarToggle.textContent = collapsed ? '☰' : '×';
+      ui.el.btnSidebarToggle.title = collapsed ? '展开侧边栏' : '收起侧边栏';
+    });
+
+    // ---- 属性检查器关闭 ----
+    ui.el.inspectClose.addEventListener('click', () => ui.hideInspect());
+
+    // ---- 相机/拾取交互：拖拽旋转 · 点击静物看属性 · 拎起宠物 · 滚轮缩放 · 双击复位 ----
     const dom = renderer.domElement;
+
+    // 拾取用：屏幕坐标 -> NDC -> 正交相机发射线
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.5);
+    const hitPoint = new THREE.Vector3();
+
     let dragging = false, lx = 0, ly = 0;
+    let downX = 0, downY = 0, clickCandidate = null;
+    // 抓取状态机：点击抓起/再点放下，同时兼容按住拖拽（松手放下）
+    let pressActive = false, pressMode = '', pressMoved = false;
+    const PRESS_MOVE = 6;   // 按下到松开的位移阈值，超过视为拖拽
+
+    const isGrabbed = () => !!(controller && controller.grabbed);
+
+    function castRay(clientX, clientY) {
+      const rect = dom.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+    }
+
+    /** 命中地形/静物则返回实体；宠物不在此列（单独判定，避免和抓取冲突） */
+    function pickEntity(clientX, clientY) {
+      if (!world) return null;
+      castRay(clientX, clientY);
+      const meshes = [];
+      world.terrain.forEach((t) => { if (t.mesh) meshes.push(t.mesh); });
+      world.props.forEach((p) => { if (p.mesh) meshes.push(p.mesh); });
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (!hits.length) return null;
+      const id = hits[0].object.userData.entityId;
+      return world.entities.find((e) => e.id === id) || null;
+    }
+
+    function pickPet(clientX, clientY) {
+      if (!world || !world.pet || !world.pet.mesh) return false;
+      castRay(clientX, clientY);
+      return raycaster.intersectObject(world.pet.mesh, true).length > 0;
+    }
 
     dom.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;   // 只响应左键
+      downX = e.clientX; downY = e.clientY;
+      pressMoved = false;
+      pressActive = false;
+
+      // 已经抓起：这次按下可能是"再点一下放下"，先记下，松开时判定
+      if (isGrabbed()) {
+        pressMode = 'release';
+        pressActive = true;
+        dom.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // 未抓起：点到宠物就立即抓起（之后鼠标移动宠物跟随）
+      if (pickPet(e.clientX, e.clientY)) {
+        pressMode = 'grab';
+        pressActive = true;
+        clickCandidate = null;
+        controller.grab();
+        dom.style.cursor = 'grabbing';
+        dom.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // 其余先当作可能的拖拽；命中实体则在"点击"判定里打开检查器
+      clickCandidate = pickEntity(e.clientX, e.clientY);
       dragging = true; lx = e.clientX; ly = e.clientY;
       dom.setPointerCapture(e.pointerId);
     });
+
     dom.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - lx, dy = e.clientY - ly;
-      lx = e.clientX; ly = e.clientY;
-      cam.theta -= dx * 0.006;
-      cam.phi = Math.max(0.22, Math.min(1.42, cam.phi - dy * 0.004));
-      updateCamera();
+      // 1) 抓起中：宠物跟随鼠标，落在与悬停高度相同的水平面上
+      if (isGrabbed()) {
+        castRay(e.clientX, e.clientY);
+        dragPlane.constant = -controller.grabY;
+        if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+          controller.grabMove(hitPoint.x, hitPoint.z);
+        }
+        if (pressActive && Math.hypot(e.clientX - downX, e.clientY - downY) >= PRESS_MOVE) {
+          pressMoved = true;
+        }
+        return;
+      }
+      // 2) 正在旋转相机
+      if (dragging) {
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+        cam.theta -= dx * 0.006;
+        cam.phi = Math.max(0.22, Math.min(1.42, cam.phi - dy * 0.004));
+        updateCamera();
+        return;
+      }
+      // 3) 空闲：只在悬停宠物时提示"可抓取"，属性改为点击才看
+      dom.style.cursor = pickPet(e.clientX, e.clientY) ? 'grab' : 'default';
     });
+
     dom.addEventListener('pointerup', (e) => {
+      if (isGrabbed()) {
+        if (pressActive) {
+          if (pressMode === 'grab') {
+            // 未抓起时按下：拖拽过 → 松手放下；只是点一下 → 保持抓起
+            if (pressMoved) controller.release();
+          } else if (pressMode === 'release') {
+            // 已抓起后：再点一下（无拖动）→ 放下；拖动 → 继续抓着调整位置
+            if (!pressMoved) controller.release();
+          }
+        }
+        pressActive = false; pressMode = '';
+        dom.style.cursor = isGrabbed() ? 'grabbing' : 'default';
+        dragging = false; clickCandidate = null;
+        try { dom.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        return;
+      }
+      if (dragging) {
+        // 位移很小 = 点击（而非拖拽旋转）：点击实体看属性，点空白关掉
+        const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (moved < PRESS_MOVE) {
+          if (clickCandidate) ui.showInspect(clickCandidate);
+          else ui.hideInspect();
+        }
+      }
       dragging = false;
+      clickCandidate = null;
+      pressActive = false; pressMode = '';
       try { dom.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
     });
+
+    dom.addEventListener('pointerleave', () => {
+      if (isGrabbed()) return;   // 抓起时靠 pointer capture 继续跟随
+      dom.style.cursor = 'default';
+    });
+
     dom.addEventListener('wheel', (e) => {
       e.preventDefault();
       cam.viewSize = Math.max(12, Math.min(46, cam.viewSize * (1 + e.deltaY * 0.0012)));
       applyViewport();
     }, { passive: false });
     dom.addEventListener('dblclick', () => {
+      if (isGrabbed()) return;
       cam.theta = Math.PI * 0.28;
       cam.phi = 0.92;
       cam.viewSize = 26;

@@ -66,6 +66,10 @@
       this._busyTimer = 0;
       this.brain = null;
 
+      // 抓取交互：用户用鼠标把宠物拎起来，拖到别处放下
+      this.grabbed = false;
+      this.grabY = 1.5;
+
       // 感知结果
       this.ground = null;       // 脚下实体
       this.contacts = [];       // 正在接触的实体（含脚下）
@@ -216,6 +220,69 @@
       this.waypoint = null;
     }
 
+    /* ------------------------------------------------------------------
+     * 抓取交互：鼠标拎起宠物、拖动、放下。
+     * 只改物理位置与速度，不碰任何"这是什么动物"的判断。
+     * ------------------------------------------------------------------ */
+    grab() {
+      this.grabbed = true;
+      this._busy = true;
+      this._busyTimer = 1e9;          // 抓在手里期间禁止决策层接管
+      this.waypoint = null;
+      this.grabY = Math.max(this.body.position.y + 0.9, 1.3);
+      this.body.velocity.set(0, 0, 0);
+      this.body.angularVelocity.set(0, 0, 0);
+    }
+
+    /** 鼠标拖动时更新水平位置，竖直高度由 _updateGrabbed 固定 */
+    grabMove(x, z) {
+      if (!this.grabbed) return;
+      this.body.position.x = x;
+      this.body.position.z = z;
+    }
+
+    /** 松手：恢复自由，交给重力自然落地 */
+    release() {
+      if (!this.grabbed) return;
+      this.grabbed = false;
+      this._busy = false;
+      this._busyTimer = 0;
+      this.body.velocity.set(0, 0, 0);
+      this.body.angularVelocity.set(0, 0, 0);
+      this.state = STATE.IDLE;
+      this.stateTimer = 0.4;
+      if (this.shadow) this.shadow.material.opacity = 0.55;
+    }
+
+    /** 被抓在手里时的每帧表现：悬停、跟随、四脚离地 */
+    _updateGrabbed(dt) {
+      const body = this.body;
+      // 高度锁定在拎起高度，速度清零，物理就不会把宠物往下拽
+      body.position.y = this.grabY;
+      body.velocity.set(0, 0, 0);
+      body.angularVelocity.set(0, 0, 0);
+
+      const p = body.position;
+      this.pet.mesh.position.set(p.x, p.y - 0.42, p.z);
+      this.pet.mesh.rotation.y = this.facing;
+
+      // 用 rear 姿势表现"被拎起来"，视觉上四脚离地
+      const visual = this.pet.board.visual();
+      this.pet.appearance.update(dt, {
+        verb: 'rear', moving: false, speedRatio: 0, visual: visual
+      });
+      this.effects.ambientTick(this.pet, dt, visual);
+
+      // 悬空时影子淡出，落地后由正常逻辑恢复
+      if (this.shadow) this.shadow.material.opacity = 0;
+
+      this.report.state = STATE.IDLE;
+      this.report.stateLabel = '被拎起来';
+      this.report.groundName = '悬空';
+      this.report.moving = false;
+      this.report.speedRatio = 0;
+    }
+
     _enter(state, timer) {
       this.state = state;
       this.stateTimer = timer;
@@ -278,6 +345,8 @@
      * 每帧主流程
      * ------------------------------------------------------------------ */
     update(dt) {
+      // 被抓在手里：只跟随鼠标悬停，不感知、不决策、不自己乱走
+      if (this.grabbed) { this._updateGrabbed(dt); return; }
       const ground = this.senseGround();
       this.senseContacts();
       this.think(dt);

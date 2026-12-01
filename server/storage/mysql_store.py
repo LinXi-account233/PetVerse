@@ -25,16 +25,37 @@ CREATE TABLE IF NOT EXISTS worlds (
 )
 """
 
-DDL_MYSQL = """
-CREATE TABLE IF NOT EXISTS worlds (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    title VARCHAR(128) NOT NULL,
-    story VARCHAR(512) DEFAULT '',
-    source VARCHAR(16) DEFAULT 'ai',
-    world_json LONGTEXT NOT NULL,
-    created_at DATETIME NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-"""
+# 迁移脚本目录：RDS 表结构变更一律以 .sql 文件提交到此处，
+# 启动时按文件名升序执行，已执行版本记录在 schema_migrations 表，保证幂等。
+MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
+
+
+def _split_sql(text):
+    """按分号拆分多条 DDL 语句并过滤空段。本项目 DDL 简单，无需处理存储过程。"""
+    return [stmt.strip() for stmt in text.split(";") if stmt.strip()]
+
+
+def _apply_migrations(conn):
+    """对 MySQL 执行 migrations 目录下尚未执行过的 .sql，并登记版本。"""
+    os.makedirs(MIGRATIONS_DIR, exist_ok=True)
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    with conn.cursor() as cur:
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "version VARCHAR(128) PRIMARY KEY, applied_at DATETIME NOT NULL)")
+        cur.execute("SELECT version FROM schema_migrations")
+        applied = {row[0] for row in cur.fetchall()}
+        for name in sorted(os.listdir(MIGRATIONS_DIR)):
+            if not name.endswith(".sql") or name in applied:
+                continue
+            with open(os.path.join(MIGRATIONS_DIR, name), "r", encoding="utf-8") as f:
+                sql = f.read()
+            for stmt in _split_sql(sql):
+                cur.execute(stmt)
+            cur.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (%s, %s)",
+                (name, now))
+            print("[storage] 已应用迁移脚本：%s" % name)
 
 
 def _parse_mysql_url(url):
@@ -68,8 +89,7 @@ class ArchiveStore:
                     password=c["password"], database=c["db"],
                     charset="utf8mb4", autocommit=True, connect_timeout=5)
                 self.kind = "mysql"
-                with self._conn.cursor() as cur:
-                    cur.execute(DDL_MYSQL)
+                _apply_migrations(self._conn)
                 return
             except Exception as e:
                 self._err = "%s: %s" % (type(e).__name__, e)
