@@ -1,0 +1,20 @@
+{
+  "_说明": "复制成 config.json 后填入你自己的值；config.json 不会被提交。",
+  "maas": {
+    "endpoint": "https://api.modelarts-maas.com/v2/chat/completions",
+    "model": "deepseek-v4.1-flash-1017",
+    "api_key": "在这里填华为云 MaaS 的 API Key"
+  },
+  "redis": {
+    "url": "redis://127.0.0.1:6379/0",
+    "ttl": 3600
+  },
+  "mysql": {
+    "url": "mysql://user:password@127.0.0.1:3306/petverse",
+    "sqlite_path": ""
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8848
+  }
+}

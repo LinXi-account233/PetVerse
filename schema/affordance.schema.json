@@ -1,0 +1,277 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://petverse.local/schema/affordance.schema.json",
+  "title": "PetVerse Affordance 行为条目",
+  "description": "描述：宠物具备哪些标签、遇到什么标签的物体时，会主动做出什么动作、产生什么效果。本文件只做结构校验；语义校验（动词白名单、标签词表、静默失效等）由 validator 负责，见 docs/affordance-schema.md。",
+  "type": "object",
+  "required": ["id", "name", "verb", "requires", "drive", "timing", "effects"],
+  "additionalProperties": false,
+
+  "definitions": {
+    "tag": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,23}$",
+      "description": "标签短名，只允许小写字母/数字/下划线。维度前缀由词表自动补全，填写时不需要写 material: 这种前缀。"
+    },
+    "tagList": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/tag" },
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true
+    },
+    "verb": {
+      "type": "string",
+      "enum": ["idle", "approach", "circle", "sniff", "push", "paw", "sit", "rear", "chase", "nibble", "celebrate", "flee"],
+      "description": "动作原语，必须在动画注册表里存在（或走兜底动画）。新增动词需要人写动画，AI 只能组合已有动词。"
+    },
+    "effectTarget": {
+      "type": "string",
+      "enum": ["self", "target", "world"],
+      "description": "效果作用对象：self=宠物自己，target=被交互的物体，world=全局（天气、环境温度）。"
+    },
+    "needKey": {
+      "type": "string",
+      "enum": ["hunger", "curiosity", "energy", "mood"]
+    },
+    "needDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "hunger": { "type": "number", "minimum": -1, "maximum": 1 },
+        "curiosity": { "type": "number", "minimum": -1, "maximum": 1 },
+        "energy": { "type": "number", "minimum": -1, "maximum": 1 },
+        "mood": { "type": "number", "minimum": -1, "maximum": 1 }
+      },
+      "description": "需求增量，正数=增加紧迫度（更饿/更好奇/更累/更不开心）。注意 energy 的语义是剩余体力，效果里通常写负数表示消耗。"
+    },
+    "statusSpec": {
+      "type": "object",
+      "required": ["id", "tags"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "label": { "type": "string", "maxLength": 12 },
+        "tags": { "$ref": "#/definitions/tagList" },
+        "duration": { "type": "number", "minimum": 0.2, "maximum": 600 },
+        "mods": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "speed": { "type": "number", "minimum": 0, "maximum": 3 }
+          }
+        },
+        "visual": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "wobble": { "type": "number", "minimum": 0, "maximum": 5 },
+            "particle": {
+              "type": "string",
+              "enum": ["none", "drip", "steam", "flame", "ember", "spark", "smoke", "frost", "ripple", "dust", "petal"]
+            }
+          }
+        }
+      },
+      "description": "状态规格，复用 status.js 的 StatusBoard 结构。tags 必须有，否则状态无法参与后续规则匹配。"
+    },
+    "effect": {
+      "oneOf": [
+        {
+          "title": "needs：增减需求值",
+          "type": "object",
+          "required": ["target", "kind", "needs"],
+          "additionalProperties": false,
+          "properties": {
+            "target": { "$ref": "#/definitions/effectTarget" },
+            "kind": { "const": "needs" },
+            "needs": { "$ref": "#/definitions/needDelta" }
+          }
+        },
+        {
+          "title": "status：挂一个状态",
+          "type": "object",
+          "required": ["target", "kind", "status"],
+          "additionalProperties": false,
+          "properties": {
+            "target": { "$ref": "#/definitions/effectTarget" },
+            "kind": { "const": "status" },
+            "status": { "$ref": "#/definitions/statusSpec" }
+          }
+        },
+        {
+          "title": "tags：永久增删标签（改变物体本质，慎用）",
+          "type": "object",
+          "required": ["target", "kind"],
+          "additionalProperties": false,
+          "minProperties": 3,
+          "properties": {
+            "target": { "$ref": "#/definitions/effectTarget" },
+            "kind": { "const": "tags" },
+            "add": { "$ref": "#/definitions/tagList" },
+            "remove": { "$ref": "#/definitions/tagList" }
+          }
+        },
+        {
+          "title": "physics：给物体施加冲量（推、撞飞）",
+          "type": "object",
+          "required": ["target", "kind", "impulse"],
+          "additionalProperties": false,
+          "properties": {
+            "target": { "$ref": "#/definitions/effectTarget" },
+            "kind": { "const": "physics" },
+            "impulse": {
+              "type": "array",
+              "items": { "type": "number", "minimum": -20, "maximum": 20 },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        {
+          "title": "vfx：放一个粒子特效",
+          "type": "object",
+          "required": ["target", "kind", "vfx"],
+          "additionalProperties": false,
+          "properties": {
+            "target": { "$ref": "#/definitions/effectTarget" },
+            "kind": { "const": "vfx" },
+            "vfx": {
+              "type": "string",
+              "enum": ["drip", "steam", "flame", "ember", "spark", "smoke", "frost", "ripple", "dust", "petal"]
+            },
+            "scale": { "type": "number", "minimum": 0.3, "maximum": 3 }
+          }
+        }
+      ]
+    }
+  },
+
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,40}$",
+      "description": "全局唯一标识。builtin 前缀固定，AI 生成建议用 ai_ 前缀，便于审计与回滚。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24,
+      "description": "中文展示名，出现在推理链面板和审计面板里。"
+    },
+    "verb": { "$ref": "#/definitions/verb" },
+
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "self": { "$ref": "#/definitions/tagList" },
+        "selfNone": { "$ref": "#/definitions/tagList" },
+        "target": { "$ref": "#/definitions/tagList" },
+        "targetNone": { "$ref": "#/definitions/tagList" }
+      },
+      "minProperties": 1,
+      "description": "匹配条件。all-of 语义：列出的标签必须全部满足；*None 表示必须不满足。self=宠物，target=候选物体。"
+    },
+
+    "select": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["prop", "terrain"] },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "允许挑选的目标类别。静物=prop，地形=terrain。"
+        },
+        "range": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 8,
+          "description": "有效距离（世界单位）。超出则不进入候选。"
+        },
+        "maxTargets": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "一次最多同时作用几个目标。"
+        }
+      }
+    },
+
+    "drive": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "hunger": { "type": "number", "minimum": 0, "maximum": 3 },
+        "curiosity": { "type": "number", "minimum": 0, "maximum": 3 },
+        "energy": { "type": "number", "minimum": 0, "maximum": 3 },
+        "mood": { "type": "number", "minimum": 0, "maximum": 3 }
+      },
+      "description": "动机权重。打分时与该需求的紧迫度相乘；权重为 0 等价于不看这个需求。全部为 0 会导致行为永不触发，语义校验会拒绝。"
+    },
+
+    "timing": {
+      "type": "object",
+      "required": ["duration"],
+      "additionalProperties": false,
+      "properties": {
+        "duration": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 30,
+          "description": "单次动作持续时间（秒）。太短看不出动画，太长会被打断，建议 1~4 秒。"
+        },
+        "cooldown": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "同一对象上两次触发的最小间隔（秒）。必须 ≥ duration。"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": -5,
+          "maximum": 5,
+          "description": "同分时的优先级。危险规避类行为建议 ≥ 3，玩耍类 0。"
+        },
+        "interruptible": {
+          "type": "boolean",
+          "description": "是否允许被更高分行为打断。默认 true；进食、逃跑建议 false。"
+        }
+      }
+    },
+
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "energy": { "type": "number", "minimum": 0, "maximum": 0.2, "description": "单次消耗的体力值（0~1 归一化）。" }
+      },
+      "description": "可选。不填则由动词类型推导默认消耗。"
+    },
+
+    "effects": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/definitions/effect" },
+      "description": "动作完成时结算的效果列表。被打断时不结算。"
+    },
+
+    "why": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "一句话解释，直接显示在推理链面板上，用于答辩讲解。"
+    },
+
+    "source": {
+      "type": "string",
+      "enum": ["builtin", "user", "ai"],
+      "description": "来源标记。builtin 不可被覆盖；user 覆盖 user；ai 覆盖 ai。"
+    }
+  }
+}

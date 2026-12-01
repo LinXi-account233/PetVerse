@@ -1,0 +1,7 @@
+# PetVerse 服务端依赖
+# 说明：前端零依赖（Three.js / Cannon.js 已放 vendor/），只有服务端需要这些。
+# 版本按本机实测可用的版本固定，部署时行为可复现。
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+redis==8.2.0
+pymysql==2.2.8

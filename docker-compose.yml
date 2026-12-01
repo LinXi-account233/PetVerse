@@ -1,0 +1,35 @@
+# PetVerse 本地/云上一键部署
+#
+# 用法：
+#   cp .env.example .env      # 填好 MaaS Key 与存储连接串
+#   docker compose up -d
+#
+# 说明：
+#   - 如果云上用托管 Redis / RDS，把 .env 里的 REDIS_URL / MYSQL_URL 指向内网地址，
+#     并把下面的 redis 服务删掉即可。
+#   - 这里的 redis 只是本地开发时的兜底，数据在容器卷里。
+services:
+  app:
+    build: .
+    container_name: petverse-app
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      # 没在 .env 里配 Redis 时，指向下面的本地 redis
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    container_name: petverse-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:

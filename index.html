@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>幻宠界 PetVerse · 标签驱动的涌现世界</title>
+<!--
+  幻宠界 PetVerse —— 华为 ICT 大赛 2026-2027 创新赛 · 赛题 1
+  ---------------------------------------------------------------
+  这是"多文件开发版"。所有脚本都是经典 <script>（不是 ES Module），
+  因此直接双击本文件即可运行，不需要任何服务器、不需要构建工具。
+
+  想打包成"单文件版"（方便发给评委/上传），运行：
+      python build_single_file.py
+  会生成 dist/PetVerse.html。
+-->
+<style>
+  :root {
+    --ink: #22282f;
+    --ink-dim: #6b7683;
+    --panel: rgba(255, 255, 255, 0.82);
+    --line: rgba(34, 40, 47, 0.10);
+    --accent: #2f7d6d;
+    --warn: #c2543a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #dfe9ea;
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* 移轴摄影的"暗角 + 上下虚化"靠纯 CSS 叠一层，省掉后期管线 */
+  #tilt-shift {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background:
+      radial-gradient(ellipse 80% 62% at 50% 52%, rgba(0,0,0,0) 55%, rgba(20,30,35,0.28) 100%),
+      linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(0,0,0,0) 12%, rgba(0,0,0,0) 88%, rgba(255,255,255,0.10));
+  }
+
+  .panel {
+    position: fixed; z-index: 5;
+    background: var(--panel);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(255,255,255,0.7);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(25, 45, 55, 0.14);
+    padding: 12px 14px;
+  }
+
+  /* ---------- 左上：品牌与世界切换 ---------- */
+  #brand { top: 18px; left: 18px; width: 292px; }
+  #brand h1 {
+    margin: 0 0 2px; font-size: 17px; letter-spacing: .5px; font-weight: 700;
+  }
+  #brand h1 span { color: var(--accent); }
+  #brand .sub { font-size: 11px; color: var(--ink-dim); line-height: 1.5; margin-bottom: 10px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+
+  /* ---------- AI 造物区 ---------- */
+  .ai-box { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .ai-label {
+    font-size: 10px; letter-spacing: 1px; color: var(--ink-dim);
+    font-weight: 600; margin-bottom: 6px;
+  }
+  #ai-prompt {
+    width: 100%; height: 44px; resize: none; font-family: inherit; font-size: 11.5px;
+    line-height: 1.5; padding: 6px 8px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fbfdfd; color: var(--ink);
+    outline: none; transition: .15s;
+  }
+  #ai-prompt:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,125,109,.10); }
+  .ai-status {
+    font-size: 10px; color: var(--ink-dim); line-height: 1.5; margin-top: 6px;
+    min-height: 15px;
+  }
+  .ai-status.err { color: var(--warn); }
+  .ai-status.busy { color: var(--accent); }
+  button:disabled { opacity: .55; cursor: progress; }
+
+  /* ---------- 行为审计 ---------- */
+  #audit { right: 18px; top: 18px; width: 460px; max-height: 80vh; display: none; flex-direction: column; }
+  #audit.open { display: flex; }
+  #audit-summary { font-size: 10.5px; color: var(--ink-dim); line-height: 1.7; margin-bottom: 8px; }
+  #audit-summary b { color: var(--ink); font-size: 12px; }
+  #audit-list { overflow-y: auto; }
+  .audit-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 11.5px; }
+  .audit-row + .audit-row { border-top: 1px solid rgba(0,0,0,.05); }
+  .audit-row .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .dot.ok { background: #2f7d6d; }
+  .dot.warn { background: #e8a04c; }
+  .dot.dead { background: #c0c6cc; }
+  .audit-row .nm { flex: 1; }
+  .audit-row .src { font-size: 9px; color: #8b96a0; border: 1px solid var(--line); padding: 1px 5px; border-radius: 999px; }
+  .audit-row .cnt { font-size: 10px; color: var(--ink-dim); width: 58px; text-align: right; }
+  .audit-why { font-size: 10px; color: #a3abb2; padding: 0 4px 7px 19px; line-height: 1.4; }
+  select, button {
+    font-family: inherit; font-size: 12px; color: var(--ink);
+    border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    padding: 6px 8px; cursor: pointer; transition: .15s;
+  }
+  select { flex: 1; min-width: 0; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); color:#fff; }
+
+  /* ---------- 右上：世界元信息 ---------- */
+  #world-meta { top: 18px; right: 18px; width: 300px; }
+  #world-meta .title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  #world-meta .story { font-size: 11px; line-height: 1.65; color: var(--ink-dim); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .chip {
+    font-size: 10px; padding: 3px 7px; border-radius: 999px;
+    background: rgba(47,125,109,.10); color: var(--accent);
+    border: 1px solid rgba(47,125,109,.18);
+  }
+  .chip.state { background: rgba(194,84,58,.10); color: var(--warn); border-color: rgba(194,84,58,.20); }
+  .chip.tag  { background: rgba(34,40,47,.05); color: var(--ink-dim); border-color: var(--line); }
+
+  /* ---------- 左下：推理链 ---------- */
+  #explain { left: 18px; bottom: 18px; width: 420px; max-height: 44vh; display: flex; flex-direction: column; }
+  #explain h2 {
+    margin: 0 0 8px; font-size: 11px; letter-spacing: 1.2px; color: var(--ink-dim);
+    font-weight: 600; text-transform: uppercase;
+  }
+  #explain-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .log-item {
+    font-size: 11.5px; line-height: 1.55; padding: 7px 9px 7px 26px; border-radius: 9px;
+    background: rgba(255,255,255,.72); border: 1px solid var(--line); position: relative;
+    animation: slideIn .28s ease;
+  }
+  .log-item::before {
+    content: ""; position: absolute; left: 10px; top: 10px;
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  }
+  .log-item .rule { color: var(--accent); font-weight: 700; }
+  .log-item .pair { color: var(--ink); }
+  .log-item .eff { color: var(--warn); }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- 右下：宠物状态 ---------- */
+  #pet-card { right: 18px; bottom: 18px; width: 300px; }
+  #pet-card .head { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+  #pet-face {
+    width: 34px; height: 34px; border-radius: 10px; background: #f2b06b;
+    box-shadow: inset 0 -3px 6px rgba(0,0,0,.14); transition: background .4s;
+  }
+  #pet-card .name { font-size: 13px; font-weight: 700; }
+  #pet-card .st { font-size: 10.5px; color: var(--ink-dim); }
+  .meter { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--ink-dim); margin: 5px 0; }
+  .meter .bar { flex: 1; height: 5px; border-radius: 3px; background: rgba(34,40,47,.09); overflow: hidden; }
+  .meter .fill { height: 100%; width: 0%; border-radius: 3px; transition: width .3s, background .3s; }
+
+  /* ---------- JSON 抽屉 ---------- */
+  #drawer {
+    position: fixed; z-index: 8; right: 18px; top: 18px; width: 460px; max-height: 78vh;
+    display: none; flex-direction: column;
+  }
+  #drawer.open { display: flex; }
+  #drawer textarea {
+    width: 100%; height: 46vh; resize: vertical; font-family: Consolas, "Courier New", monospace;
+    font-size: 11px; line-height: 1.5; padding: 9px; border-radius: 9px;
+    border: 1px solid var(--line); background: #fbfdfd; color: #2b3a42;
+  }
+  #drawer .bar { display: flex; gap: 8px; margin-top: 9px; }
+  #drawer .hint { font-size: 10.5px; color: var(--ink-dim); line-height: 1.6; margin-bottom: 8px; }
+
+  #hintbar {
+    position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%);
+    font-size: 11px; color: rgba(34,40,47,.55); background: rgba(255,255,255,.6);
+    padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.8);
+  }
+  #status { position: fixed; z-index: 99; left: 8px; top: 8px; font-size: 9px; color: #9aa6b0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div id="tilt-shift"></div>
+
+<!-- 左上：品牌 + 世界切换 -->
+<div class="panel" id="brand">
+  <h1>幻宠<span>界</span> · PetVerse</h1>
+  <div class="sub">大模型造物 · 标签驱动的涌现式物理世界</div>
+  <div class="row">
+    <select id="world-select"></select>
+    <button id="btn-reload" title="重新加载当前世界">重载</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <button id="btn-json" style="flex:1">世界 JSON</button>
+    <button id="btn-audit" style="flex:1">行为审计</button>
+    <button id="btn-reset" style="flex:1" title="清空所有状态">重置</button>
+  </div>
+
+  <!-- AI 造物：自然语言 -> 华为云 MaaS -> 世界 JSON -->
+  <div class="ai-box">
+    <div class="ai-label">自然语言造物 · 华为云 MaaS</div>
+    <textarea id="ai-prompt" spellcheck="false" placeholder="例如：一只机器狗在结冰的湖边巡逻"></textarea>
+    <div class="row" style="margin-top:6px">
+      <button class="primary" id="btn-ai" style="flex:1">用一句话生成世界</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="btn-learn" style="flex:1">让 AI 为当前世界设计新玩法</button>
+    </div>
+    <div class="ai-status" id="ai-status">需要本地服务：python server/petverse_server.py</div>
+  </div>
+</div>
+
+<!-- 右上：世界说明 -->
+<div class="panel" id="world-meta">
+  <div class="title" id="meta-title">加载中…</div>
+  <div class="story" id="meta-story"></div>
+  <div class="chips" id="meta-chips"></div>
+</div>
+
+<!-- 左下：规则推理链 -->
+<div class="panel" id="explain">
+  <h2>规则推理链 / 为什么会这样</h2>
+  <div id="explain-list"></div>
+</div>
+
+<!-- 右下：宠物状态 -->
+<div class="panel" id="pet-card">
+  <div class="head">
+    <div id="pet-face"></div>
+    <div>
+      <div class="name" id="pet-name">—</div>
+      <div class="st" id="pet-state-text">—</div>
+    </div>
+  </div>
+  <div class="chips" id="pet-chips"></div>
+  <div style="margin-top:10px">
+    <div class="meter"><span>饥饿</span><div class="bar"><div class="fill" id="m-hunger"></div></div><span id="v-hunger">0%</span></div>
+    <div class="meter"><span>体力</span><div class="bar"><div class="fill" id="m-energy"></div></div><span id="v-energy">0%</span></div>
+    <div class="meter"><span>好奇</span><div class="bar"><div class="fill" id="m-curiosity"></div></div><span id="v-curiosity">0%</span></div>
+    <div class="meter"><span>心情</span><div class="bar"><div class="fill" id="m-mood"></div></div><span id="v-mood">0%</span></div>
+    <div class="meter"><span>体温</span><div class="bar"><div class="fill" id="m-temp"></div></div><span id="v-temp">20°</span></div>
+  </div>
+</div>
+
+<div id="hintbar">拖拽旋转视角 · 滚轮缩放 · 双击复位</div>
+
+<!-- JSON 抽屉 -->
+<div class="panel" id="drawer">
+  <div class="hint">
+    这里就是大模型的输出口：把自然语言描述交给模型，让它吐出这种结构的 JSON，
+    前端只认标签、不认名字。改完点「加载世界」即可即时重建。
+  </div>
+  <textarea id="json-editor" spellcheck="false"></textarea>
+  <div class="bar">
+    <button class="primary" id="btn-apply" style="flex:1">加载世界</button>
+    <button id="btn-close" style="flex:1">关闭</button>
+  </div>
+</div>
+
+<div id="status">boot…</div>
+
+<!-- 行为审计抽屉 -->
+<div class="panel" id="audit">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <strong style="font-size:12px">行为审计 · 谁在生效、谁是死的</strong>
+    <button id="btn-audit-close">关闭</button>
+  </div>
+  <div id="audit-summary"></div>
+  <div id="audit-list"></div>
+</div>
+
+<!-- 依赖库：本地 vendor，保证断网可用 -->
+<script src="vendor/three.min.js"></script>
+<script src="vendor/cannon.min.js"></script>
+
+<!-- 业务代码：按层次从底到上加载 -->
+<script src="src/tags.js"></script>
+<script src="src/rules.js"></script>
+<script src="src/status.js"></script>
+<script src="src/effects.js"></script>
+<script src="src/world.js"></script>
+<script src="src/pet.js"></script>
+<script src="src/animation.js"></script>
+<script src="src/appearance.js"></script>
+<script src="src/needs.js"></script>
+<script src="src/affordance.js"></script>
+<script src="src/brain.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# ---- 密钥与本地配置：绝对不能进仓库 ----
+server/config.json
+.env
+*.key
+*.pem
+
+# 本地数据库与缓存
+*.db
+*.sqlite
+*.sqlite3
+
+# 运行产物
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/*.log
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
